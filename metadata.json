@@ -1,0 +1,6 @@
+{
+  "name": "Orbital Habitat Ring Generator",
+  "description": "Interactive 3D rotating ring space station generator with real-time artificial gravity physics, comfort-zone clamping, and procedural habitat architecture.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

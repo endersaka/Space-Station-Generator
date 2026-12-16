@@ -1,0 +1,19 @@
+{
+  "name": "orbital-ring-station-generator",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port=3000 --host=0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview",
+    "clean": "rm -rf dist server.js",
+    "lint": "find src -name '*.js' -exec node --check {} +",
+    "test": "node --test src/physics/stationPhysics.test.js"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "vite": "^8.3.0"
+  },
+  "devDependencies": {}
+}

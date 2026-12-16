@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Orbital Habitat Ring Generator</title>
+    <meta
+      name="description"
+      content="Interactive 3D rotating ring space station generator with real-time artificial gravity physics, comfort-zone clamping, and procedural habitat architecture."
+    />
+    <meta property="og:title" content="Orbital Habitat Ring Generator" />
+    <meta
+      property="og:description"
+      content="Interactive 3D rotating ring space station generator with real-time artificial gravity physics, comfort-zone clamping, and procedural habitat architecture."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/styles/tokens.css" />
+    <link rel="stylesheet" href="/src/styles/layout.css" />
+    <link rel="stylesheet" href="/src/styles/controls.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <div class="viewport-stage" data-testid="viewport-container"></div>
+
+      <header class="top-bar">
+        <div class="brand">
+          <h1>Orbital Habitat Ring</h1>
+        </div>
+        <section
+          class="telemetry-strip"
+          aria-label="Live orbital telemetry"
+          data-mount="telemetry-strip"
+        ></section>
+      </header>
+
+      <div class="bottom-dock-wrap">
+        <collapsible-dock>
+          <aside class="dock" aria-label="Station generator controls">
+            <div class="dock-header">
+              <div class="dock-header-left">
+                <segmented-control
+                  aria-label="Camera presets"
+                  data-control="camera-preset"
+                ></segmented-control>
+
+                <div class="dock-detail-group">
+                  <span class="dock-inline-label" id="detail-level-label">Detail Level</span>
+                  <segmented-control
+                    aria-labelledby="detail-level-label"
+                    data-control="detail-level"
+                  ></segmented-control>
+                </div>
+              </div>
+
+              <div class="action-group" data-mount="dock-actions"></div>
+            </div>
+
+            <div class="dock-body" data-dock-body>
+              <fieldset>
+                <legend>Ring Geometry &amp; Structure</legend>
+
+                <div class="control-row">
+                  <label for="shape-select">Cross-Section Shape</label>
+                  <select id="shape-select" data-control="shape"></select>
+                </div>
+
+                <div class="dim-grid" data-mount="dimension-fields"></div>
+
+                <div class="dim-grid" data-mount="structure-fields"></div>
+
+                <div class="checkbox-row">
+                  <input id="modular-toggle" type="checkbox" data-control="modular" />
+                  <label for="modular-toggle">Modular Ring Segmentation</label>
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend>Central Axis Extrusion</legend>
+
+                <div class="control-row">
+                  <label>Extrusion Direction</label>
+                  <segmented-control
+                    aria-label="Central axis extrusion direction"
+                    data-control="axis-direction"
+                  ></segmented-control>
+                </div>
+
+                <range-number-input data-field="axisLength"></range-number-input>
+
+                <div class="control-row">
+                  <label for="axis-shape-select">Axis Section Shape</label>
+                  <select id="axis-shape-select" data-control="axis-shape"></select>
+                </div>
+
+                <div class="dim-grid" data-mount="axis-dimension-fields"></div>
+              </fieldset>
+
+              <fieldset>
+                <legend>Axial Docking Bays</legend>
+
+                <div class="checkbox-pair">
+                  <div class="checkbox-row">
+                    <input id="bay-dorsal-toggle" type="checkbox" data-control="bay-dorsal" />
+                    <label for="bay-dorsal-toggle">Top (+Y) Bay</label>
+                  </div>
+                  <div class="checkbox-row">
+                    <input id="bay-ventral-toggle" type="checkbox" data-control="bay-ventral" />
+                    <label for="bay-ventral-toggle">Bottom (-Y) Bay</label>
+                  </div>
+                </div>
+
+                <div class="control-row">
+                  <label>Edit Bay</label>
+                  <segmented-control
+                    aria-label="Select docking bay to edit"
+                    data-control="bay-target"
+                  ></segmented-control>
+                </div>
+
+                <div class="bay-dims-wrap" data-el="bay-dims-wrap">
+                  <range-number-input data-field="bayLength"></range-number-input>
+
+                  <div class="control-row">
+                    <label for="bay-shape-select">Bay Section Shape</label>
+                    <select id="bay-shape-select" data-control="bay-shape"></select>
+                  </div>
+
+                  <div class="dim-grid" data-mount="bay-dimension-fields"></div>
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend>Artificial Gravity &amp; Comfort</legend>
+
+                <range-number-input data-field="ringSize">
+                  <segmented-control
+                    slot="unit-toggle"
+                    aria-label="Ring size unit"
+                    data-control="size-unit"
+                  ></segmented-control>
+                </range-number-input>
+
+                <range-number-input data-field="targetGravity">
+                  <segmented-control
+                    slot="unit-toggle"
+                    aria-label="Gravity unit"
+                    data-control="gravity-unit"
+                  ></segmented-control>
+                </range-number-input>
+
+                <div class="clamp-banner" data-el="clamp-banner" hidden role="status">
+                  <span aria-hidden="true">▲</span>
+                  <span data-el="clamp-text"></span>
+                </div>
+
+                <div class="hint-line">
+                  Human comfort envelope: ≤ 4.00 RPM Coriolis limit · 0.10–1.20 g
+                </div>
+              </fieldset>
+
+              <fieldset class="orbital-fieldset">
+                <legend>Oberon &amp; Uranus Orbit</legend>
+
+                <div class="orbital-grid">
+                  <div class="orbital-stack">
+                    <div class="control-row">
+                      <label>Framing Mode</label>
+                      <segmented-control
+                        aria-label="Orbital framing mode"
+                        data-control="framing-mode"
+                      ></segmented-control>
+                    </div>
+                    <div class="checkbox-pair">
+                      <div class="checkbox-row">
+                        <input id="show-uranus-toggle" type="checkbox" data-control="show-uranus" />
+                        <label for="show-uranus-toggle">Show Uranus</label>
+                      </div>
+                      <div class="checkbox-row">
+                        <input
+                          id="orbital-motion-toggle"
+                          type="checkbox"
+                          data-control="orbital-motion"
+                        />
+                        <label for="orbital-motion-toggle">Orbital Motion</label>
+                      </div>
+                    </div>
+                  </div>
+
+                  <range-number-input data-field="orbitalPhaseDeg"></range-number-input>
+
+                  <range-number-input data-field="sunAngleDeg"></range-number-input>
+
+                  <div class="orbital-stack">
+                    <div class="orbital-map-actions">
+                      <input
+                        id="oberon-map-input"
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        data-control="oberon-map-input"
+                      />
+                      <button type="button" class="btn-outline" data-action="load-oberon-map">
+                        Load Oberon Map
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-outline is-hidden"
+                        data-action="reset-oberon-map"
+                      >
+                        Reset Map
+                      </button>
+                    </div>
+                    <div class="hint-line">
+                      Oberon R = 761.4 km · 13.46 d sync · Uranus 583,500 km, 97.8° tilt
+                    </div>
+                  </div>
+                </div>
+              </fieldset>
+            </div>
+          </aside>
+        </collapsible-dock>
+      </div>
+
+      <div class="context-fallback" data-el="context-fallback" hidden role="alert">
+        <div>
+          <h2>WebGL Rendering Paused</h2>
+          <p>
+            Hardware graphics context was interrupted. Reload the page to restore the 3D viewport.
+          </p>
+        </div>
+      </div>
+    </main>
+
+    <!-- Duplicable HTML fragment templates -->
+    <template id="telemetry-metric-template">
+      <div class="telemetry-metric">
+        <span class="telemetry-label" data-slot="label"></span>
+        <div class="telemetry-value-row" data-slot="values"></div>
+      </div>
+    </template>
+
+    <template id="range-number-template">
+      <div class="control-label-row" data-slot="label-row">
+        <label data-slot="label"></label>
+      </div>
+      <div class="slider-row">
+        <input type="range" data-slot="range" />
+        <input type="number" data-slot="number" />
+      </div>
+    </template>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,361 @@
+.telemetry-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 82px;
+}
+
+.telemetry-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.telemetry-value-row {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.telemetry-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.telemetry-unit {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.telemetry-divider {
+  width: 1px;
+  height: 26px;
+  background: var(--border-hairline);
+  flex-shrink: 0;
+}
+
+.telemetry-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.telemetry-status[data-state='optimal'] {
+  color: var(--accent-emerald);
+}
+
+.telemetry-status[data-state='caution'],
+.telemetry-status[data-state='clamped'] {
+  color: var(--accent-amber);
+}
+
+.dock-header-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.dock-detail-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dock-inline-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.action-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+segmented-control {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  background: var(--surface-input);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  gap: 2px;
+}
+
+.dock button,
+segmented-control button {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 6px 11px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.dock button:hover,
+segmented-control button:hover {
+  color: var(--text-primary);
+  background: rgba(148, 163, 184, 0.1);
+}
+
+.dock button:focus-visible,
+.dock select:focus-visible,
+.dock input:focus-visible,
+segmented-control button:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+segmented-control button[aria-pressed='true'] {
+  background: var(--accent-cyan-soft);
+  color: var(--accent-cyan);
+  border-color: rgba(34, 211, 238, 0.35);
+}
+
+.btn-outline {
+  border-color: var(--border-hairline) !important;
+  color: var(--text-primary) !important;
+}
+
+.btn-outline[aria-pressed='true'] {
+  background: var(--accent-cyan-soft);
+  color: var(--accent-cyan) !important;
+  border-color: rgba(34, 211, 238, 0.35) !important;
+}
+
+.btn-primary {
+  background: var(--accent-cyan) !important;
+  color: #05070d !important;
+  font-weight: 600 !important;
+}
+
+.btn-primary:hover {
+  background: #67e8f9 !important;
+  color: #05070d !important;
+}
+
+.dock fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.dock legend {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  padding: 0;
+  margin-bottom: 2px;
+}
+
+.control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.control-block,
+range-number-input {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.control-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dock label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.slider-row {
+  display: grid;
+  grid-template-columns: 1fr 68px;
+  align-items: center;
+  gap: 8px;
+}
+
+.dock input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent-cyan);
+  cursor: pointer;
+  margin: 0;
+}
+
+.dock input[type='number'],
+.dock select {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--surface-input);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+}
+
+.dock select {
+  font-family: var(--font-sans);
+  min-width: 140px;
+  cursor: pointer;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.checkbox-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent-cyan);
+  cursor: pointer;
+}
+
+.checkbox-row label {
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.checkbox-pair {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.bay-dims-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: opacity 150ms ease;
+}
+
+.bay-dims-wrap.is-inactive {
+  opacity: 0.45;
+}
+
+.dim-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.dim-grid.is-single {
+  grid-template-columns: 1fr;
+}
+
+.clamp-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-amber-soft);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.clamp-banner[hidden],
+.is-hidden {
+  display: none !important;
+}
+
+.hint-line {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.orbital-fieldset {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--border-hairline) !important;
+  padding-top: 10px !important;
+}
+
+.orbital-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 16px;
+  align-items: start;
+}
+
+.orbital-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.orbital-map-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 1180px) {
+  .orbital-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 820px) {
+  .dock button,
+  segmented-control button {
+    padding: 6px 9px;
+  }
+}
+
+@media (max-width: 760px) {
+  .telemetry-divider {
+    display: none;
+  }
+
+  .telemetry-metric {
+    min-width: 70px;
+  }
+}
+
+@media (max-width: 720px) {
+  .orbital-grid {
+    grid-template-columns: 1fr;
+  }
+}
