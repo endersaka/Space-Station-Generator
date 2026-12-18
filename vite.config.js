@@ -7,6 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(() => {
   return {
+    base: '/Space-Station-Generator/',
     plugins: [
       {
         name: 'copy-unbundled-src-assets',
