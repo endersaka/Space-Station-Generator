@@ -4,7 +4,11 @@
  */
 
 import { ORBITAL_CONSTANTS, normalizeAngleDeg } from './orbitalEnvironment.js';
-import { julianNow } from './julianDate.js';
+import {
+  REALTIME_DAYS_PER_SEC,
+  SOLAR_SYSTEM_DEFAULT_DAYS_PER_SEC,
+  julianNow,
+} from './julianDate.js';
 import { SOLAR_SYSTEM_CATALOG } from './solarSystemState.js';
 
 /** @typedef {import('../types/stationTypes.js').StationConfig} StationConfig */
@@ -145,7 +149,7 @@ export function createDefaultConfig() {
       hostBodyId: '704',
       focusTarget: 'station',
       simulationJd: julianNow(),
-      timeWarpDaysPerSec: 12,
+      timeWarpDaysPerSec: REALTIME_DAYS_PER_SEC,
       showUranus: true,
       showOrbitLines: true,
       showSpacecraft: true,
@@ -684,4 +688,31 @@ export function serializeStationConfig(config, physics) {
   };
 
   return JSON.stringify(payload, null, 2);
+}
+
+/**
+ * Resolve view-aware Time Warp speed when switching between station/host close-up presets
+ * (Real-Time 1x default) and zoomed-out Solar System overview (faster multi-day/s default).
+ * Respects explicit user overrides unless transitioning without a manual lock.
+ *
+ * @param {CameraPreset} prevPreset
+ * @param {CameraPreset} nextPreset
+ * @param {number} currentWarp
+ * @param {boolean} [hasManualOverride=false]
+ * @returns {number}
+ */
+export function resolveTimeWarpForCameraPreset(
+  prevPreset,
+  nextPreset,
+  currentWarp,
+  hasManualOverride = false
+) {
+  if (hasManualOverride) return currentWarp;
+  if (prevPreset !== 'solar-system' && nextPreset === 'solar-system') {
+    return SOLAR_SYSTEM_DEFAULT_DAYS_PER_SEC;
+  }
+  if (prevPreset === 'solar-system' && nextPreset !== 'solar-system') {
+    return REALTIME_DAYS_PER_SEC;
+  }
+  return currentWarp;
 }

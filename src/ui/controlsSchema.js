@@ -4,8 +4,14 @@
 
 import { COMFORT_LIMITS } from '../physics/stationPhysics.js';
 import {
+  HOUR_PER_SEC_DAYS_PER_SEC,
+  REALTIME_DAYS_PER_SEC,
+  SOLAR_SYSTEM_DEFAULT_DAYS_PER_SEC,
+} from '../physics/julianDate.js';
+import {
   FOCUS_TARGET_OPTIONS,
   STATION_HOST_OPTIONS,
+  getHostCameraPresetMeta,
 } from '../physics/solarSystemState.js';
 
 /**
@@ -23,6 +29,24 @@ export const CAMERA_PRESETS = [
   { value: 'uranus', label: 'Uranus View' },
   { value: 'solar-system', label: 'Solar System' },
 ];
+
+/**
+ * Build host-adapted camera preset options for the active Station Host body.
+ * @param {string} hostBodyId
+ * @returns {SegmentedOption[]}
+ */
+export function getCameraPresetsForHost(hostBodyId) {
+  const meta = getHostCameraPresetMeta(hostBodyId);
+  return CAMERA_PRESETS.map((opt) => {
+    if (opt.value === 'oberon') {
+      return { ...opt, label: meta.horizonLabel };
+    }
+    if (opt.value === 'uranus') {
+      return { ...opt, label: meta.companionLabel };
+    }
+    return opt;
+  });
+}
 
 /** @type {SegmentedOption[]} */
 export const EPHEMERIS_MODES = [
@@ -58,8 +82,10 @@ export const EPOCH_PRESETS = [
  */
 export const TIME_WARP_OPTIONS = [
   { value: '0', label: 'Paused (0 d/s)' },
+  { value: String(REALTIME_DAYS_PER_SEC), label: 'Real-Time (1x)' },
+  { value: String(HOUR_PER_SEC_DAYS_PER_SEC), label: '1 hour / s' },
   { value: '1', label: '1 day / s' },
-  { value: '10', label: '10 days / s' },
+  { value: String(SOLAR_SYSTEM_DEFAULT_DAYS_PER_SEC), label: '10 days / s' },
   { value: '30', label: '30 days / s' },
   { value: '120', label: '120 days / s' },
   { value: '365', label: '1 year / s' },

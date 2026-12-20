@@ -222,6 +222,53 @@ export const FOCUS_TARGET_OPTIONS = Object.freeze([
 ]);
 
 /**
+ * Strip leading minor-planet catalog numbers (e.g. "1 Ceres" -> "Ceres", "134340 Pluto" -> "Pluto").
+ * @param {string} rawName
+ * @returns {string}
+ */
+function formatCleanBodyName(rawName) {
+  return String(rawName || '').replace(/^\d+\s+/, '').trim() || 'Host';
+}
+
+/**
+ * Compute host-aware camera preset labels and parent availability for a Station Host ID.
+ * Moon hosts pair "<Moon> Horizon" + "<ParentPlanet> View"; planet/dwarf hosts pair
+ * "<Host> Horizon" + "Sun View".
+ *
+ * @param {string} hostBodyId
+ * @returns {{
+ *   hostId: string,
+ *   hostName: string,
+ *   parentName: string | null,
+ *   hasParent: boolean,
+ *   horizonLabel: string,
+ *   companionLabel: string,
+ * }}
+ */
+export function getHostCameraPresetMeta(hostBodyId) {
+  const def = SOLAR_SYSTEM_CATALOG.byId.get(hostBodyId) || SOLAR_SYSTEM_CATALOG.byId.get('704');
+  const id = def ? def.id : '704';
+  const rawName = id === '301' ? 'Luna' : def ? def.name : 'Oberon';
+  const hostName = formatCleanBodyName(rawName);
+
+  const parentDef =
+    def && def.category === 'moon' && def.parentId
+      ? SOLAR_SYSTEM_CATALOG.byId.get(def.parentId) || null
+      : null;
+  const parentName = parentDef ? formatCleanBodyName(parentDef.name) : null;
+  const hasParent = Boolean(parentName);
+
+  return {
+    hostId: id,
+    hostName,
+    parentName,
+    hasParent,
+    horizonLabel: `${hostName} Horizon`,
+    companionLabel: parentName ? `${parentName} View` : 'Sun View',
+  };
+}
+
+/**
  * Evaluate a body's true double-precision heliocentric position (AU, Three.js Y-up ecliptic) at `jd`.
  * Hierarchically resolves `parentPlanet + moonOffset` for all 68 moons.
  *

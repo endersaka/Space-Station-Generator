@@ -5,7 +5,11 @@
 
 export const J2000_JD = 2451545.0;
 export const UNIX_EPOCH_JD = 2440587.5;
+export const SECONDS_PER_DAY = 86400;
 export const MS_PER_DAY = 86400000;
+export const REALTIME_DAYS_PER_SEC = 1 / SECONDS_PER_DAY;
+export const HOUR_PER_SEC_DAYS_PER_SEC = 1 / 24;
+export const SOLAR_SYSTEM_DEFAULT_DAYS_PER_SEC = 10;
 export const AU_TO_KM = 149597870.7;
 
 /**
@@ -47,7 +51,7 @@ export function julianCenturiesJ2000(jd) {
 }
 
 /**
- * Format Julian Day as concise ISO-like UTC label (YYYY-MM-DD HH:MM UTC).
+ * Format Julian Day as concise ISO-like UTC label (YYYY-MM-DD HH:MM:SS UTC).
  * @param {number} jd
  * @returns {string}
  */
@@ -58,7 +62,8 @@ export function formatJdUtcLabel(jd) {
   const dd = String(d.getUTCDate()).padStart(2, '0');
   const hh = String(d.getUTCHours()).padStart(2, '0');
   const min = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd} ${hh}:${min} UTC`;
+  const sec = String(d.getUTCSeconds()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${min}:${sec} UTC`;
 }
 
 /**

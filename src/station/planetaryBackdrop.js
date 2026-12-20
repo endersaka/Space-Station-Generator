@@ -537,7 +537,9 @@ export function createOberonOrbitalSystem(
         uranusRingMesh.visible = true;
       }
 
-      const effectivePhaseDeg = normalizeAngleDeg(orbitalConfig.orbitalPhaseDeg + livePhaseOffsetDeg);
+      const effectivePhaseDeg = normalizeAngleDeg(
+        orbitalConfig.orbitalPhaseDeg + livePhaseOffsetDeg * 0.35
+      );
       const pose = computeOrbitalPose({
         framingMode: orbitalConfig.framingMode,
         orbitalPhaseDeg: effectivePhaseDeg,
@@ -551,6 +553,7 @@ export function createOberonOrbitalSystem(
       _basisZ.set(pose.oberonBasisZ[0], pose.oberonBasisZ[1], pose.oberonBasisZ[2]);
       _rotMatrix.makeBasis(_basisX, _basisY, _basisZ);
       oberonGroup.quaternion.setFromRotationMatrix(_rotMatrix);
+      oberonMesh.rotation.y = THREE.MathUtils.degToRad(livePhaseOffsetDeg);
 
       uranusGroup.visible = orbitalConfig.showUranus;
       uranusGroup.position.set(pose.uranusCenter[0], pose.uranusCenter[1], pose.uranusCenter[2]);
@@ -568,7 +571,11 @@ export function createOberonOrbitalSystem(
       uranusRingUniforms.uUranusCenter.value.copy(uranusGroup.position);
       uranusRingUniforms.uUranusRadius.value = pose.uranusRadius;
 
-      return pose;
+      return {
+        ...pose,
+        hasParent: true,
+        hostOrbitDeg: livePhaseOffsetDeg,
+      };
     }
 
     // Live JPL Ephemeris / Selected Solar System Host Mode
@@ -593,6 +600,7 @@ export function createOberonOrbitalSystem(
     _basisZ.set(h.basisZ[0], h.basisZ[1], h.basisZ[2]);
     _rotMatrix.makeBasis(_basisX, _basisY, _basisZ);
     oberonGroup.quaternion.setFromRotationMatrix(_rotMatrix);
+    oberonMesh.rotation.y = THREE.MathUtils.degToRad(livePhaseOffsetDeg);
 
     const p = snap.parentPlanet;
     if (p) {
@@ -643,6 +651,8 @@ export function createOberonOrbitalSystem(
       oberonBasisX: h.basisX,
       oberonBasisY: h.basisY,
       oberonBasisZ: h.basisZ,
+      hasParent: Boolean(p),
+      hostOrbitDeg: livePhaseOffsetDeg,
     };
   }
 
@@ -661,24 +671,27 @@ export function createOberonOrbitalSystem(
       return currentPose;
     },
     /**
-     * Advance synchronous orbital phase gently when Orbital Motion is active,
-     * keeping Oberon tidally locked to Uranus and subtly rotating Uranus clouds.
+     * Advance local station-orbit rotation smoothly whenever Orbital Motion is active
+     * across every Station Host (independent of Ephemeris Time Warp).
      * @param {number} dt
      * @param {OrbitalConfig} orbitalConfig
      * @param {THREE.Vector3} solarDir
      * @param {ReturnType<import('../physics/solarSystemState.js').computeSolarSystemSnapshot> | null} [snapshot=null]
      */
     update(dt, orbitalConfig, solarDir, snapshot = null) {
-      if (orbitalConfig.showUranus) {
-        uranusMesh.rotation.y += dt * 0.008;
-      }
-      if (orbitalConfig.ephemerisMode === 'manual' && orbitalConfig.hostBodyId === '704') {
-        if (orbitalConfig.orbitalMotion) {
-          livePhaseOffsetDeg = (livePhaseOffsetDeg + dt * 0.45) % 360;
-          currentPose = applyOrbitalState(orbitalConfig, solarDir, null);
+      if (orbitalConfig.orbitalMotion) {
+        if (orbitalConfig.showUranus) {
+          uranusMesh.rotation.y += dt * 0.008;
         }
-      } else if (snapshot) {
-        currentPose = applyOrbitalState(orbitalConfig, solarDir, snapshot);
+        livePhaseOffsetDeg = (livePhaseOffsetDeg + dt * 1.4) % 360;
+        if (orbitalConfig.ephemerisMode === 'manual' && orbitalConfig.hostBodyId === '704') {
+          currentPose = applyOrbitalState(orbitalConfig, solarDir, null);
+        } else if (snapshot) {
+          currentPose = applyOrbitalState(orbitalConfig, solarDir, snapshot);
+        } else {
+          oberonMesh.rotation.y = THREE.MathUtils.degToRad(livePhaseOffsetDeg);
+          currentPose = { ...currentPose, hostOrbitDeg: livePhaseOffsetDeg };
+        }
       }
       return currentPose;
     },

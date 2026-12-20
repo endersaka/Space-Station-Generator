@@ -472,11 +472,13 @@ function createLensReflectionPass() {
  * scaled smoothly to the station's current radius and active orbital pose.
  * @param {CameraPreset} preset
  * @param {number} sceneRadius
- * @param {ReturnType<import('../physics/orbitalEnvironment.js').computeOrbitalPose>} orbitalPose
+ * @param {ReturnType<import('../physics/orbitalEnvironment.js').computeOrbitalPose> & { hasParent?: boolean }} orbitalPose
  * @param {THREE.Vector3} outPos
  * @param {THREE.Vector3} outTarget
  * @param {FramingMode} [framingMode='dramatic']
  * @param {THREE.Vector3 | null} [solarSystemTargetVec=null]
+ * @param {string} [focusTarget='station']
+ * @param {THREE.Vector3} [solarDir=DEFAULT_SOLAR_DIR]
  */
 function computePresetPose(
   preset,
@@ -486,7 +488,8 @@ function computePresetPose(
   outTarget,
   framingMode = 'dramatic',
   solarSystemTargetVec = null,
-  focusTarget = 'station'
+  focusTarget = 'station',
+  solarDir = DEFAULT_SOLAR_DIR
 ) {
   const r = Math.max(4.5, sceneRadius);
 
@@ -552,17 +555,41 @@ function computePresetPose(
   }
 
   if (preset === 'uranus') {
+    if (orbitalPose.hasParent === false) {
+      // 'Sun View' for parentless hosts: silhouette the lit station against the distant solar disc
+      _presetDir.copy(solarDir).normalize();
+      _presetSide.crossVectors(_worldUp, _presetDir);
+      if (_presetSide.lengthSq() < 1e-4) _presetSide.set(1, 0, 0);
+      _presetSide.normalize();
+
+      outPos
+        .copy(_presetDir)
+        .multiplyScalar(-0.9)
+        .addScaledVector(_presetSide, 0.34)
+        .addScaledVector(_worldUp, 0.24)
+        .normalize()
+        .multiplyScalar(r * 2.45);
+
+      outTarget
+        .copy(_presetDir)
+        .multiplyScalar(r * 0.92)
+        .addScaledVector(_worldUp, -r * 0.16);
+      return;
+    }
+
     _presetDir.set(
       orbitalPose.uranusDir[0],
       orbitalPose.uranusDir[1],
       orbitalPose.uranusDir[2]
     ).normalize();
-    // Offset camera ~19 deg out of Uranus's equatorial plane along orbitNormal so its 97.8-deg ring ellipse opens clearly
+    // Offset camera ~19 deg out of the parent planet's equatorial plane along orbitNormal so rings/globe frame cleanly
     _presetSide.set(
       orbitalPose.orbitNormal[0],
       orbitalPose.orbitNormal[1],
       orbitalPose.orbitNormal[2]
-    ).normalize();
+    );
+    if (_presetSide.lengthSq() < 1e-4) _presetSide.set(0, 1, 0);
+    _presetSide.normalize();
 
     outPos
       .copy(_presetDir)
@@ -592,6 +619,7 @@ function computePresetPose(
  * @param {{
  *   onContextLost?: () => void,
  *   onAngleSample?: (deg: number) => void,
+ *   onHostOrbitSample?: (deg: number) => void,
  *   onJulianTick?: (jd: number) => void
  * }} [hooks]
  */
@@ -856,7 +884,8 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
     controls.target,
     currentConfig.orbital.framingMode,
     initialTargetVec,
-    currentConfig.orbital.focusTarget
+    currentConfig.orbital.focusTarget,
+    solarDirection
   );
   controls.update();
 
@@ -983,6 +1012,10 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
       ? orbitalSystem.getCurrentPose()
       : orbitalSystem.update(dt, currentConfig.orbital, solarDirection, lastSnapshot);
 
+    if (hooks.onHostOrbitSample && !isSolarView) {
+      hooks.onHostOrbitSample(Math.round(livePose.hostOrbitDeg ?? 0));
+    }
+
     if (isSolarView) {
       solarSystemView.sync(lastSnapshot, currentConfig.orbital, camera);
     }
@@ -1003,7 +1036,8 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
         _targetLookAt,
         currentConfig.orbital.framingMode,
         targetVec,
-        currentConfig.orbital.focusTarget
+        currentConfig.orbital.focusTarget,
+        solarDirection
       );
       const dampLambda = isSoftwareGl ? 14 : 6.5;
       const alpha = 1 - Math.exp(-dampLambda * dt);
@@ -1050,6 +1084,7 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
       const prevOrbital = currentConfig.orbital;
       const detailChanged = nextConfig.detailLevel !== currentConfig.detailLevel;
       const phaseChanged = nextConfig.orbital.orbitalPhaseDeg !== prevOrbital.orbitalPhaseDeg;
+      const hostChanged = nextConfig.orbital.hostBodyId !== prevOrbital.hostBodyId;
       const jdChanged = Math.abs(nextConfig.orbital.simulationJd - prevOrbital.simulationJd) > 1e-4;
       const focusChanged = nextConfig.orbital.focusTarget !== prevOrbital.focusTarget;
 
@@ -1088,7 +1123,7 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
 
       if (
         focusChanged ||
-        (phaseChanged && (activePreset === 'uranus' || activePreset === 'oberon'))
+        ((phaseChanged || hostChanged) && (activePreset === 'uranus' || activePreset === 'oberon'))
       ) {
         cameraTransitionActive = true;
       }

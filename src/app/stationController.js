@@ -8,24 +8,27 @@ import {
   GRAVITY_EARTH,
   createDefaultConfig,
   randomizeStationConfig,
+  resolveTimeWarpForCameraPreset,
   sanitizeConfig,
   serializeStationConfig,
   solveStationPhysics,
 } from '../physics/stationPhysics.js';
 import {
+  REALTIME_DAYS_PER_SEC,
+  SOLAR_SYSTEM_DEFAULT_DAYS_PER_SEC,
   datetimeInputValueToJd,
   formatJdUtcLabel,
   jdToDatetimeInputValue,
   julianNow,
 } from '../physics/julianDate.js';
 import { autocompleteSmallBodies, lookupSmallBody } from '../jpl/sbdbClient.js';
+import { getHostCameraPresetMeta } from '../physics/solarSystemState.js';
 import { createStationViewport } from '../station/stationViewport.js';
 import {
   AXIS_DIMENSION_FIELDS,
   AXIS_DIRECTIONS,
   BAY_DIMENSION_FIELDS,
   BAY_TARGETS,
-  CAMERA_PRESETS,
   DETAIL_LEVELS,
   DIMENSION_FIELDS,
   DOCK_ACTIONS,
@@ -40,6 +43,7 @@ import {
   SOLAR_FOCUS_OPTIONS,
   STRUCTURE_FIELDS,
   TIME_WARP_OPTIONS,
+  getCameraPresetsForHost,
 } from '../ui/controlsSchema.js';
 import { createElement } from '../ui/domBuilder.js';
 import { createTelemetryView } from '../ui/telemetryView.js';
@@ -76,6 +80,7 @@ export function initStationApp() {
   let physics = solveStationPhysics(config);
   /** @type {'dorsal' | 'ventral'} */
   let activeBayTarget = 'dorsal';
+  let hasManualTimeWarp = false;
   let copyTimer = 0;
 
   // Query semantic HTML mount points
@@ -168,6 +173,9 @@ export function initStationApp() {
   const showUranusCheckbox = /** @type {HTMLInputElement} */ (
     document.querySelector('[data-control="show-uranus"]')
   );
+  const showUranusLabel = /** @type {HTMLLabelElement | null} */ (
+    document.querySelector('label[for="show-uranus-toggle"]')
+  );
   const orbitalMotionCheckbox = /** @type {HTMLInputElement} */ (
     document.querySelector('[data-control="orbital-motion"]')
   );
@@ -247,7 +255,7 @@ export function initStationApp() {
   );
 
   // 1. Hydrate data-driven segmented controls
-  presetControl.setOptions(CAMERA_PRESETS, config.cameraPreset);
+  presetControl.setOptions(getCameraPresetsForHost(config.orbital.hostBodyId), config.cameraPreset);
   detailLevelControl.setOptions(DETAIL_LEVELS, config.detailLevel);
   axisDirControl.setOptions(AXIS_DIRECTIONS, config.centralAxis.direction);
   bayTargetControl.setOptions(BAY_TARGETS, activeBayTarget);
@@ -414,6 +422,9 @@ export function initStationApp() {
     onAngleSample: (deg) => {
       document.body.dataset.stationAngle = String(deg);
     },
+    onHostOrbitSample: (deg) => {
+      document.body.dataset.hostOrbitDeg = String(deg);
+    },
     onJulianTick: (jd) => {
       config = {
         ...config,
@@ -445,6 +456,12 @@ export function initStationApp() {
       focusBtn.textContent = sb.name;
       focusBtn.setAttribute('aria-label', `Focus Solar System camera on ${sb.name}`);
       focusBtn.addEventListener('click', () => {
+        const nextWarp = resolveTimeWarpForCameraPreset(
+          config.cameraPreset,
+          'solar-system',
+          config.orbital.timeWarpDaysPerSec,
+          hasManualTimeWarp
+        );
         config = sanitizeConfig({
           ...config,
           cameraPreset: 'solar-system',
@@ -453,6 +470,7 @@ export function initStationApp() {
             ephemerisMode: 'jpl-live',
             focusTarget: sb.id,
             showOrbitLines: true,
+            timeWarpDaysPerSec: nextWarp,
           },
         });
         syncUI();
@@ -496,6 +514,8 @@ export function initStationApp() {
     document.body.dataset.orbitalPhase = String(Math.round(config.orbital.orbitalPhaseDeg));
     document.body.dataset.sunAngle = String(Math.round(config.orbital.sunAngleDeg));
 
+    const hostMeta = getHostCameraPresetMeta(config.orbital.hostBodyId);
+    presetControl.setOptionLabels(getCameraPresetsForHost(config.orbital.hostBodyId));
     presetControl.setValue(config.cameraPreset);
     detailLevelControl.setValue(config.detailLevel);
     axisDirControl.setValue(config.centralAxis.direction);
@@ -516,7 +536,13 @@ export function initStationApp() {
     bayShapeSelect.value = activeBay.shape;
     hostBodySelect.value = config.orbital.hostBodyId;
     rebuildFocusOptions();
-    timeWarpSelect.value = String(config.orbital.timeWarpDaysPerSec);
+    const matchedWarpOption = Array.from(timeWarpSelect.options).find(
+      (opt) => Math.abs(Number(opt.value) - config.orbital.timeWarpDaysPerSec) < 1e-8
+    );
+    timeWarpSelect.value = matchedWarpOption
+      ? matchedWarpOption.value
+      : String(config.orbital.timeWarpDaysPerSec);
+    document.body.dataset.timeWarp = timeWarpSelect.value;
     if (document.activeElement !== utcClockInput) {
       utcClockInput.value = jdToDatetimeInputValue(config.orbital.simulationJd);
     }
@@ -526,6 +552,13 @@ export function initStationApp() {
     bayDorsalCheckbox.checked = config.dockingBays.dorsal.enabled;
     bayVentralCheckbox.checked = config.dockingBays.ventral.enabled;
     showUranusCheckbox.checked = config.orbital.showUranus;
+    showUranusCheckbox.disabled = !hostMeta.hasParent;
+    showUranusCheckbox.closest('.checkbox-row')?.classList.toggle('is-manual-dimmed', !hostMeta.hasParent);
+    if (showUranusLabel) {
+      showUranusLabel.textContent = hostMeta.hasParent
+        ? `Show ${hostMeta.parentName}`
+        : 'Show Parent';
+    }
     orbitalMotionCheckbox.checked = config.orbital.orbitalMotion;
     showOrbitsCheckbox.checked = config.orbital.showOrbitLines;
     showMoonsCheckbox.checked = config.orbital.showAllMoons;
@@ -732,15 +765,24 @@ export function initStationApp() {
     const preset = /** @type {StationConfig['cameraPreset']} */ (
       /** @type {CustomEvent} */ (e).detail
     );
-    if (preset === 'uranus' && !config.orbital.showUranus) {
-      config = sanitizeConfig({
-        ...config,
-        cameraPreset: preset,
-        orbital: { ...config.orbital, showUranus: true },
-      });
-    } else {
-      config = sanitizeConfig({ ...config, cameraPreset: preset });
-    }
+    const hostMeta = getHostCameraPresetMeta(config.orbital.hostBodyId);
+    const nextWarp = resolveTimeWarpForCameraPreset(
+      config.cameraPreset,
+      preset,
+      config.orbital.timeWarpDaysPerSec,
+      hasManualTimeWarp
+    );
+    config = sanitizeConfig({
+      ...config,
+      cameraPreset: preset,
+      orbital: {
+        ...config.orbital,
+        timeWarpDaysPerSec: nextWarp,
+        ...(preset === 'uranus' && !config.orbital.showUranus && hostMeta.hasParent
+          ? { showUranus: true }
+          : {}),
+      },
+    });
     syncUI();
     viewport.updateStation(config, physics, false);
     viewport.setCameraPreset(preset);
@@ -768,6 +810,12 @@ export function initStationApp() {
 
   focusTargetSelect.addEventListener('change', () => {
     const nextFocus = focusTargetSelect.value;
+    const nextWarp = resolveTimeWarpForCameraPreset(
+      config.cameraPreset,
+      'solar-system',
+      config.orbital.timeWarpDaysPerSec,
+      hasManualTimeWarp
+    );
     config = sanitizeConfig({
       ...config,
       cameraPreset: 'solar-system',
@@ -775,6 +823,7 @@ export function initStationApp() {
         ...config.orbital,
         ephemerisMode: 'jpl-live',
         focusTarget: nextFocus,
+        timeWarpDaysPerSec: nextWarp,
       },
     });
     syncUI();
@@ -793,6 +842,7 @@ export function initStationApp() {
   });
 
   timeWarpSelect.addEventListener('change', () => {
+    hasManualTimeWarp = true;
     patchOrbital({ timeWarpDaysPerSec: Number(timeWarpSelect.value) });
   });
 
@@ -811,6 +861,14 @@ export function initStationApp() {
           : presetId === 'newhorizons-pluto'
             ? '-98'
             : config.orbital.focusTarget;
+    const resumedWarp =
+      presetId === 'now'
+        ? config.orbital.timeWarpDaysPerSec === 0 && !hasManualTimeWarp
+          ? config.cameraPreset === 'solar-system'
+            ? SOLAR_SYSTEM_DEFAULT_DAYS_PER_SEC
+            : REALTIME_DAYS_PER_SEC
+          : config.orbital.timeWarpDaysPerSec
+        : 0;
     config = sanitizeConfig({
       ...config,
       orbital: {
@@ -818,7 +876,7 @@ export function initStationApp() {
         ephemerisMode: 'jpl-live',
         simulationJd: nextJd,
         focusTarget: autoFocus,
-        timeWarpDaysPerSec: presetId === 'now' ? config.orbital.timeWarpDaysPerSec : 0,
+        timeWarpDaysPerSec: resumedWarp,
       },
     });
     syncUI();
@@ -890,6 +948,12 @@ export function initStationApp() {
         const nextList = exists
           ? config.orbital.smallBodies
           : [...config.orbital.smallBodies, res.body];
+        const nextWarp = resolveTimeWarpForCameraPreset(
+          config.cameraPreset,
+          'solar-system',
+          config.orbital.timeWarpDaysPerSec,
+          hasManualTimeWarp
+        );
         config = sanitizeConfig({
           ...config,
           cameraPreset: 'solar-system',
@@ -898,6 +962,7 @@ export function initStationApp() {
             ephemerisMode: 'jpl-live',
             showOrbitLines: true,
             smallBodies: nextList,
+            timeWarpDaysPerSec: nextWarp,
           },
         });
         syncUI();

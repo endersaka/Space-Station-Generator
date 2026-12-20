@@ -2,11 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   J2000_JD,
+  REALTIME_DAYS_PER_SEC,
+  SOLAR_SYSTEM_DEFAULT_DAYS_PER_SEC,
   dateToJulianDay,
   datetimeInputValueToJd,
+  formatJdUtcLabel,
   jdToDatetimeInputValue,
   julianDayToDate,
 } from './julianDate.js';
+import {
+  createDefaultConfig,
+  resolveTimeWarpForCameraPreset,
+  sanitizeConfig,
+} from './stationPhysics.js';
 import {
   solveCetpvOrbit,
   solveEllipticalOrbit,
@@ -23,8 +31,10 @@ import {
   SOLAR_SYSTEM_CATALOG,
   computeSolarSystemSnapshot,
   evaluateBodyHeliocentricAu,
+  getHostCameraPresetMeta,
   orreryDistanceFromAu,
 } from './solarSystemState.js';
+import { CAMERA_PRESETS, TIME_WARP_OPTIONS, getCameraPresetsForHost } from '../ui/controlsSchema.js';
 import { getBundledSpacecraftTracks } from '../jpl/horizonsClient.js';
 
 test('Julian Day conversions round-trip accurately around J2000.0', () => {
@@ -209,4 +219,111 @@ test('computeSolarSystemSnapshot preserves monotonic power-law scale and floatin
   assert.equal(snap.moons.length, 68);
   assert.ok(snap.parentPlanet && snap.parentPlanet.def.name === 'Uranus');
   assert.ok(Math.abs(Math.hypot(...snap.solarDir) - 1) < 1e-6);
+});
+
+test('getHostCameraPresetMeta & getCameraPresetsForHost adapt preset labels for moons and parentless worlds', () => {
+  assert.deepEqual(getHostCameraPresetMeta('704'), {
+    hostId: '704',
+    hostName: 'Oberon',
+    parentName: 'Uranus',
+    hasParent: true,
+    horizonLabel: 'Oberon Horizon',
+    companionLabel: 'Uranus View',
+  });
+
+  assert.deepEqual(getHostCameraPresetMeta('301'), {
+    hostId: '301',
+    hostName: 'Luna',
+    parentName: 'Earth',
+    hasParent: true,
+    horizonLabel: 'Luna Horizon',
+    companionLabel: 'Earth View',
+  });
+
+  assert.deepEqual(getHostCameraPresetMeta('502'), {
+    hostId: '502',
+    hostName: 'Europa',
+    parentName: 'Jupiter',
+    hasParent: true,
+    horizonLabel: 'Europa Horizon',
+    companionLabel: 'Jupiter View',
+  });
+
+  assert.deepEqual(getHostCameraPresetMeta('606'), {
+    hostId: '606',
+    hostName: 'Titan',
+    parentName: 'Saturn',
+    hasParent: true,
+    horizonLabel: 'Titan Horizon',
+    companionLabel: 'Saturn View',
+  });
+
+  assert.deepEqual(getHostCameraPresetMeta('801'), {
+    hostId: '801',
+    hostName: 'Triton',
+    parentName: 'Neptune',
+    hasParent: true,
+    horizonLabel: 'Triton Horizon',
+    companionLabel: 'Neptune View',
+  });
+
+  assert.deepEqual(getHostCameraPresetMeta('799'), {
+    hostId: '799',
+    hostName: 'Uranus',
+    parentName: null,
+    hasParent: false,
+    horizonLabel: 'Uranus Horizon',
+    companionLabel: 'Sun View',
+  });
+
+  assert.equal(getHostCameraPresetMeta('499').horizonLabel, 'Mars Horizon');
+  assert.equal(getHostCameraPresetMeta('499').companionLabel, 'Sun View');
+  assert.equal(getHostCameraPresetMeta('1').horizonLabel, 'Ceres Horizon');
+  assert.equal(getHostCameraPresetMeta('134340').horizonLabel, 'Pluto Horizon');
+
+  const titanPresets = getCameraPresetsForHost('606');
+  assert.equal(titanPresets.length, CAMERA_PRESETS.length);
+  assert.deepEqual(
+    titanPresets.map((p) => p.value),
+    CAMERA_PRESETS.map((p) => p.value)
+  );
+  assert.equal(titanPresets.find((p) => p.value === 'oberon')?.label, 'Titan Horizon');
+  assert.equal(titanPresets.find((p) => p.value === 'uranus')?.label, 'Saturn View');
+  assert.equal(titanPresets.find((p) => p.value === 'overview')?.label, 'Overview');
+
+  const marsPresets = getCameraPresetsForHost('499');
+  assert.equal(marsPresets.find((p) => p.value === 'oberon')?.label, 'Mars Horizon');
+  assert.equal(marsPresets.find((p) => p.value === 'uranus')?.label, 'Sun View');
+});
+
+test('Time Warp includes Real-Time (1x), defaults to 1x in close-up views, and accelerates in Solar System view', () => {
+  const rtOption = TIME_WARP_OPTIONS.find((o) => o.label === 'Real-Time (1x)');
+  assert.ok(rtOption);
+  assert.ok(Math.abs(Number(rtOption.value) - REALTIME_DAYS_PER_SEC) < 1e-12);
+
+  const def = createDefaultConfig();
+  assert.equal(def.cameraPreset, 'overview');
+  assert.ok(Math.abs(def.orbital.timeWarpDaysPerSec - REALTIME_DAYS_PER_SEC) < 1e-12);
+  assert.equal(sanitizeConfig(def).orbital.timeWarpDaysPerSec, REALTIME_DAYS_PER_SEC);
+
+  // Close-up <-> Solar System transitions switch automatically when not manually overridden
+  assert.equal(
+    resolveTimeWarpForCameraPreset('overview', 'solar-system', REALTIME_DAYS_PER_SEC, false),
+    SOLAR_SYSTEM_DEFAULT_DAYS_PER_SEC
+  );
+  assert.equal(
+    resolveTimeWarpForCameraPreset('solar-system', 'oberon', SOLAR_SYSTEM_DEFAULT_DAYS_PER_SEC, false),
+    REALTIME_DAYS_PER_SEC
+  );
+  assert.equal(
+    resolveTimeWarpForCameraPreset('overview', 'hub', REALTIME_DAYS_PER_SEC, false),
+    REALTIME_DAYS_PER_SEC
+  );
+
+  // Manual override (e.g. Paused 0 d/s) is preserved across preset transitions
+  assert.equal(resolveTimeWarpForCameraPreset('overview', 'solar-system', 0, true), 0);
+  assert.equal(resolveTimeWarpForCameraPreset('solar-system', 'overview', 30, true), 30);
+
+  // UTC readout displays seconds cleanly for Real-Time (1x) progression
+  assert.equal(formatJdUtcLabel(J2000_JD), '2000-01-01 12:00:00 UTC');
 });

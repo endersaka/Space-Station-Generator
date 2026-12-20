@@ -53,6 +53,30 @@ export class SegmentedControlElement extends HTMLElement {
   }
 
   /**
+   * Update button labels in place when option values match, preserving DOM nodes and keyboard focus.
+   * @param {SegmentedOption[]} options
+   */
+  setOptionLabels(options) {
+    if (options.length !== this._buttons.length) {
+      this.setOptions(options, this._value);
+      return;
+    }
+    for (let i = 0; i < options.length; i++) {
+      const btn = this._buttons[i];
+      if (btn.dataset.value !== options[i].value) {
+        this.setOptions(options, this._value);
+        return;
+      }
+    }
+    this._options = options;
+    for (let i = 0; i < options.length; i++) {
+      if (this._buttons[i].textContent !== options[i].label) {
+        this._buttons[i].textContent = options[i].label;
+      }
+    }
+  }
+
+  /**
    * @returns {string}
    */
   get value() {
