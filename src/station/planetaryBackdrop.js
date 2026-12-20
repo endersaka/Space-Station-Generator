@@ -417,53 +417,236 @@ export function createOberonOrbitalSystem(
   uranusGroup.add(uranusRingMesh);
   group.add(uranusGroup);
 
+  // Generic host-body shader material for non-Oberon station hosts (Earth, Mars, Europa, Titan, etc.)
+  /** @type {Map<string, THREE.CanvasTexture>} */
+  const hostTextureCache = new Map();
+  function getHostWorldTexture(bodyId, baseHex) {
+    if (hostTextureCache.has(bodyId)) return hostTextureCache.get(bodyId);
+    const w = 512;
+    const h = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return uranusMap;
+    const base = new THREE.Color(baseHex || '#94a3b8');
+    const img = ctx.createImageData(w, h);
+    const d = img.data;
+    const seed = (parseInt(bodyId, 10) || 19) * 1.73;
+
+    for (let y = 0; y < h; y++) {
+      const lat = (0.5 - y / h) * Math.PI;
+      for (let x = 0; x < w; x++) {
+        const lon = (x / w) * Math.PI * 2;
+        const idx = (y * w + x) * 4;
+        let r = base.r;
+        let g = base.g;
+        let b = base.b;
+
+        if (bodyId === '399') {
+          const land = Math.sin(lon * 2.4 + Math.cos(lat * 3)) * Math.cos(lat * 2.1 - Math.sin(lon * 1.7));
+          const ice = Math.abs(lat) > 1.24 ? 1 : 0;
+          const cloud = Math.max(0, Math.sin(lon * 5 + lat * 4) * Math.cos(lon * 3 - lat * 6));
+          if (ice) {
+            r = 0.93;
+            g = 0.96;
+            b = 0.99;
+          } else if (land > 0.18) {
+            r = 0.24;
+            g = 0.48;
+            b = 0.28;
+          } else {
+            r = 0.08;
+            g = 0.29;
+            b = 0.65;
+          }
+          r = r + (0.96 - r) * cloud * 0.36;
+          g = g + (0.98 - g) * cloud * 0.36;
+          b = b + (1.0 - b) * cloud * 0.36;
+        } else if (bodyId === '599' || bodyId === '699' || bodyId === '799' || bodyId === '899') {
+          const band = Math.sin(lat * 14 + Math.sin(lon * 2 + seed) * 0.35) * 0.15;
+          r *= 1 + band;
+          g *= 1 + band * 0.95;
+          b *= 1 + band * 0.9;
+        } else {
+          const n = Math.sin(lon * 7 + Math.cos(lat * 5) + seed) * Math.cos(lat * 8 + seed) * 0.16;
+          const ray = bodyId === '502' ? Math.exp(-Math.pow(Math.sin(lat * 5 + lon * 3), 2) * 14) * 0.2 : 0;
+          const cap = bodyId === '499' && Math.abs(lat) > 1.32 ? 0.38 : 0;
+          r = r * (1 + n) + ray * 0.45 + cap;
+          g = g * (1 + n) + ray * 0.25 + cap;
+          b = b * (1 + n) + ray * 0.18 + cap;
+        }
+        d[idx] = Math.min(255, Math.max(0, Math.round(r * 255)));
+        d[idx + 1] = Math.min(255, Math.max(0, Math.round(g * 255)));
+        d[idx + 2] = Math.min(255, Math.max(0, Math.round(b * 255)));
+        d[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.anisotropy = Math.min(4, maxAnisotropy);
+    tex.needsUpdate = true;
+    hostTextureCache.set(bodyId, tex);
+    return tex;
+  }
+
+  let activeLocalHostId = '704';
+  let activeLocalParentId = '799';
+
+  // Distant solar beacon disc along active solarDir
+  const sunDiscGeo = new THREE.CircleGeometry(1, 24);
+  const sunDiscMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(2.4, 2.25, 1.85),
+    fog: false,
+    depthWrite: false,
+  });
+  const sunDiscMesh = new THREE.Mesh(sunDiscGeo, sunDiscMat);
+  group.add(sunDiscMesh);
+
   let livePhaseOffsetDeg = 0;
 
   /**
-   * Synchronize Oberon & Uranus positions, tidal lock, tilt, and solar shading.
+   * Synchronize local host body & parent planet positions, tidal lock, tilt, and solar shading.
+   * Supports both Manual Comic Oberon/Uranus mode and Live JPL Ephemeris across any Solar System host.
    * @param {OrbitalConfig} orbitalConfig
    * @param {THREE.Vector3} solarDir
+   * @param {ReturnType<import('../physics/solarSystemState.js').computeSolarSystemSnapshot> | null} [snapshot=null]
    */
-  function applyOrbitalState(orbitalConfig, solarDir) {
-    const effectivePhaseDeg = normalizeAngleDeg(orbitalConfig.orbitalPhaseDeg + livePhaseOffsetDeg);
-    const pose = computeOrbitalPose({
-      framingMode: orbitalConfig.framingMode,
-      orbitalPhaseDeg: effectivePhaseDeg,
-    });
+  function applyOrbitalState(orbitalConfig, solarDir, snapshot = null) {
+    const useLivePose =
+      Boolean(snapshot) &&
+      (orbitalConfig.ephemerisMode === 'jpl-live' || orbitalConfig.hostBodyId !== '704');
 
-    // Position & scale Oberon
-    oberonGroup.position.set(pose.oberonCenter[0], pose.oberonCenter[1], pose.oberonCenter[2]);
-    oberonGroup.scale.setScalar(pose.oberonRadius);
+    // Place distant solar disc visibly along solarDir behind local world
+    sunDiscMesh.position.copy(solarDir).multiplyScalar(25000);
+    sunDiscMesh.scale.setScalar(260);
+    sunDiscMesh.lookAt(0, 0, 0);
 
-    // Orient Oberon with synchronous tidal lock: +Z sub-Uranian hemisphere faces Uranus
-    _basisX.set(pose.oberonBasisX[0], pose.oberonBasisX[1], pose.oberonBasisX[2]);
-    _basisY.set(pose.oberonBasisY[0], pose.oberonBasisY[1], pose.oberonBasisY[2]);
-    _basisZ.set(pose.oberonBasisZ[0], pose.oberonBasisZ[1], pose.oberonBasisZ[2]);
+    if (!useLivePose) {
+      if (activeLocalHostId !== '704') {
+        activeLocalHostId = '704';
+        oberonUniforms.uAlbedoMap.value = activeAlbedoMap;
+        oberonUniforms.uHeightMap.value = activeHeightMap;
+        oberonMesh.material = oberonMat;
+      }
+      if (activeLocalParentId !== '799') {
+        activeLocalParentId = '799';
+        uranusUniforms.uMap.value = uranusMap;
+        uranusRingMesh.visible = true;
+      }
+
+      const effectivePhaseDeg = normalizeAngleDeg(orbitalConfig.orbitalPhaseDeg + livePhaseOffsetDeg);
+      const pose = computeOrbitalPose({
+        framingMode: orbitalConfig.framingMode,
+        orbitalPhaseDeg: effectivePhaseDeg,
+      });
+
+      oberonGroup.position.set(pose.oberonCenter[0], pose.oberonCenter[1], pose.oberonCenter[2]);
+      oberonGroup.scale.setScalar(pose.oberonRadius);
+
+      _basisX.set(pose.oberonBasisX[0], pose.oberonBasisX[1], pose.oberonBasisX[2]);
+      _basisY.set(pose.oberonBasisY[0], pose.oberonBasisY[1], pose.oberonBasisY[2]);
+      _basisZ.set(pose.oberonBasisZ[0], pose.oberonBasisZ[1], pose.oberonBasisZ[2]);
+      _rotMatrix.makeBasis(_basisX, _basisY, _basisZ);
+      oberonGroup.quaternion.setFromRotationMatrix(_rotMatrix);
+
+      uranusGroup.visible = orbitalConfig.showUranus;
+      uranusGroup.position.set(pose.uranusCenter[0], pose.uranusCenter[1], pose.uranusCenter[2]);
+      uranusGroup.scale.setScalar(pose.uranusRadius);
+      _orbitNormal.set(pose.uranusPole[0], pose.uranusPole[1], pose.uranusPole[2]);
+      uranusGroup.quaternion.setFromUnitVectors(WORLD_UP, _orbitNormal);
+
+      oberonUniforms.uSunDir.value.copy(solarDir).normalize();
+      oberonUniforms.uUranusDir.value.copy(_basisZ);
+      oberonUniforms.uUranusShine.value = orbitalConfig.showUranus ? 1.0 : 0.0;
+
+      uranusUniforms.uSunDir.value.copy(solarDir).normalize();
+      uranusAtmoUniforms.uSunDir.value.copy(solarDir).normalize();
+      uranusRingUniforms.uSunDir.value.copy(solarDir).normalize();
+      uranusRingUniforms.uUranusCenter.value.copy(uranusGroup.position);
+      uranusRingUniforms.uUranusRadius.value = pose.uranusRadius;
+
+      return pose;
+    }
+
+    // Live JPL Ephemeris / Selected Solar System Host Mode
+    const snap = /** @type {NonNullable<typeof snapshot>} */ (snapshot);
+    const h = snap.host;
+    if (h.def.id !== activeLocalHostId) {
+      activeLocalHostId = h.def.id;
+      if (h.def.id === '704') {
+        oberonUniforms.uAlbedoMap.value = activeAlbedoMap;
+        oberonUniforms.uHeightMap.value = activeHeightMap;
+        oberonMesh.material = oberonMat;
+      } else {
+        uranusUniforms.uMap.value = getHostWorldTexture(h.def.id, h.def.color);
+        oberonMesh.material = uranusMat;
+      }
+    }
+
+    oberonGroup.position.set(h.center[0], h.center[1], h.center[2]);
+    oberonGroup.scale.setScalar(h.radiusScene);
+    _basisX.set(h.basisX[0], h.basisX[1], h.basisX[2]);
+    _basisY.set(h.basisY[0], h.basisY[1], h.basisY[2]);
+    _basisZ.set(h.basisZ[0], h.basisZ[1], h.basisZ[2]);
     _rotMatrix.makeBasis(_basisX, _basisY, _basisZ);
     oberonGroup.quaternion.setFromRotationMatrix(_rotMatrix);
 
-    // Position, scale, and ~97.8 deg tilt Uranus
-    uranusGroup.visible = orbitalConfig.showUranus;
-    uranusGroup.position.set(pose.uranusCenter[0], pose.uranusCenter[1], pose.uranusCenter[2]);
-    uranusGroup.scale.setScalar(pose.uranusRadius);
-    _orbitNormal.set(pose.uranusPole[0], pose.uranusPole[1], pose.uranusPole[2]);
-    uranusGroup.quaternion.setFromUnitVectors(WORLD_UP, _orbitNormal);
+    const p = snap.parentPlanet;
+    if (p) {
+      if (p.def.id !== activeLocalParentId) {
+        activeLocalParentId = p.def.id;
+        uranusUniforms.uMap.value =
+          p.def.id === '799' ? uranusMap : getHostWorldTexture(p.def.id, p.def.color);
+        uranusRingMesh.visible = Boolean(p.def.hasRings);
+      }
+      uranusGroup.visible = orbitalConfig.showUranus;
+      uranusGroup.position.set(p.center[0], p.center[1], p.center[2]);
+      uranusGroup.scale.setScalar(p.radiusScene);
+      _orbitNormal.set(
+        p.orientation.poleDir[0],
+        p.orientation.poleDir[1],
+        p.orientation.poleDir[2]
+      );
+      uranusGroup.quaternion.setFromUnitVectors(WORLD_UP, _orbitNormal);
+    } else {
+      uranusGroup.visible = false;
+    }
 
-    // Update shader uniforms
     oberonUniforms.uSunDir.value.copy(solarDir).normalize();
-    oberonUniforms.uUranusDir.value.copy(_basisZ);
-    oberonUniforms.uUranusShine.value = orbitalConfig.showUranus ? 1.0 : 0.0;
+    oberonUniforms.uUranusDir.value.copy(p ? _basisZ : solarDir);
+    oberonUniforms.uUranusShine.value = p && orbitalConfig.showUranus ? 1.0 : 0.0;
 
     uranusUniforms.uSunDir.value.copy(solarDir).normalize();
     uranusAtmoUniforms.uSunDir.value.copy(solarDir).normalize();
     uranusRingUniforms.uSunDir.value.copy(solarDir).normalize();
     uranusRingUniforms.uUranusCenter.value.copy(uranusGroup.position);
-    uranusRingUniforms.uUranusRadius.value = pose.uranusRadius;
+    uranusRingUniforms.uUranusRadius.value = p ? p.radiusScene : 1120;
 
-    return pose;
+    return {
+      framingMode: orbitalConfig.framingMode,
+      phaseDeg: orbitalConfig.orbitalPhaseDeg,
+      oberonRadius: h.radiusScene,
+      oberonDistance: h.distanceScene,
+      oberonDir: h.dir,
+      oberonCenter: h.center,
+      oberonAngularDeg: 0,
+      uranusRadius: p ? p.radiusScene : 1120,
+      uranusDistance: p ? p.distanceScene : 8800,
+      uranusDir: p ? p.dir : [0, 0, -1],
+      uranusCenter: p ? p.center : [0, 0, -8800],
+      uranusAngularDeg: 0,
+      orbitNormal: p ? p.orientation.poleDir : h.orientation.poleDir,
+      uranusPole: p ? p.orientation.poleDir : [0, 1, 0],
+      oberonBasisX: h.basisX,
+      oberonBasisY: h.basisY,
+      oberonBasisZ: h.basisZ,
+    };
   }
 
-  let currentPose = applyOrbitalState(initialOrbital, initialSolarDir);
+  let currentPose = applyOrbitalState(initialOrbital, initialSolarDir, null);
 
   return {
     group,
@@ -473,8 +656,8 @@ export function createOberonOrbitalSystem(
     resetLivePhaseOffset() {
       livePhaseOffsetDeg = 0;
     },
-    setOrbitalState(orbitalConfig, solarDir) {
-      currentPose = applyOrbitalState(orbitalConfig, solarDir);
+    setOrbitalState(orbitalConfig, solarDir, snapshot = null) {
+      currentPose = applyOrbitalState(orbitalConfig, solarDir, snapshot);
       return currentPose;
     },
     /**
@@ -483,14 +666,19 @@ export function createOberonOrbitalSystem(
      * @param {number} dt
      * @param {OrbitalConfig} orbitalConfig
      * @param {THREE.Vector3} solarDir
+     * @param {ReturnType<import('../physics/solarSystemState.js').computeSolarSystemSnapshot> | null} [snapshot=null]
      */
-    update(dt, orbitalConfig, solarDir) {
+    update(dt, orbitalConfig, solarDir, snapshot = null) {
       if (orbitalConfig.showUranus) {
         uranusMesh.rotation.y += dt * 0.008;
       }
-      if (orbitalConfig.orbitalMotion) {
-        livePhaseOffsetDeg = (livePhaseOffsetDeg + dt * 0.45) % 360;
-        currentPose = applyOrbitalState(orbitalConfig, solarDir);
+      if (orbitalConfig.ephemerisMode === 'manual' && orbitalConfig.hostBodyId === '704') {
+        if (orbitalConfig.orbitalMotion) {
+          livePhaseOffsetDeg = (livePhaseOffsetDeg + dt * 0.45) % 360;
+          currentPose = applyOrbitalState(orbitalConfig, solarDir, null);
+        }
+      } else if (snapshot) {
+        currentPose = applyOrbitalState(orbitalConfig, solarDir, snapshot);
       }
       return currentPose;
     },
@@ -566,10 +754,16 @@ export function createOberonOrbitalSystem(
       uranusGeo.dispose();
       uranusAtmoGeo.dispose();
       uranusRingGeo.dispose();
+      sunDiscGeo.dispose();
+      sunDiscMat.dispose();
       oberonMat.dispose();
       uranusMat.dispose();
       uranusAtmoMat.dispose();
       uranusRingMat.dispose();
+      for (const tex of hostTextureCache.values()) {
+        tex.dispose();
+      }
+      hostTextureCache.clear();
       if (customMapActive) {
         activeAlbedoMap.dispose();
         activeHeightMap.dispose();

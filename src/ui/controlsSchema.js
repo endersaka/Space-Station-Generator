@@ -3,6 +3,10 @@
  */
 
 import { COMFORT_LIMITS } from '../physics/stationPhysics.js';
+import {
+  FOCUS_TARGET_OPTIONS,
+  STATION_HOST_OPTIONS,
+} from '../physics/solarSystemState.js';
 
 /**
  * @typedef {Object} SegmentedOption
@@ -17,6 +21,13 @@ export const CAMERA_PRESETS = [
   { value: 'ring', label: 'Ring Close-up' },
   { value: 'oberon', label: 'Oberon Horizon' },
   { value: 'uranus', label: 'Uranus View' },
+  { value: 'solar-system', label: 'Solar System' },
+];
+
+/** @type {SegmentedOption[]} */
+export const EPHEMERIS_MODES = [
+  { value: 'manual', label: 'Manual Comic' },
+  { value: 'jpl-live', label: 'Live JPL (JD)' },
 ];
 
 /** @type {SegmentedOption[]} */
@@ -30,6 +41,52 @@ export const DETAIL_LEVELS = [
   { value: 'low', label: 'Low' },
   { value: 'medium', label: 'Medium' },
   { value: 'high', label: 'High' },
+];
+
+/**
+ * Quick Julian epoch presets showcasing bundled NASA JPL Horizons encounters & present day.
+ */
+export const EPOCH_PRESETS = [
+  { id: 'now', label: 'Now', jd: null },
+  { id: 'voyager2-uranus', label: '1986 Uranus', jd: 2446455.25 },
+  { id: 'cassini-saturn', label: '2006 Saturn', jd: 2453900.5 },
+  { id: 'newhorizons-pluto', label: '2015 Pluto', jd: 2457217.99 },
+];
+
+/**
+ * Selectable Julian Day simulation progression rates.
+ */
+export const TIME_WARP_OPTIONS = [
+  { value: '0', label: 'Paused (0 d/s)' },
+  { value: '1', label: '1 day / s' },
+  { value: '10', label: '10 days / s' },
+  { value: '30', label: '30 days / s' },
+  { value: '120', label: '120 days / s' },
+  { value: '365', label: '1 year / s' },
+];
+
+/**
+ * Curated JPL SBDB quick-lookup objects.
+ */
+export const SBDB_QUICK_PRESETS = [
+  { query: '1P', label: '1P/Halley' },
+  { query: '433', label: '433 Eros' },
+  { query: '99942', label: '99942 Apophis' },
+  { query: '2I', label: '2I/Borisov' },
+];
+
+export const HOST_BODY_OPTIONS = STATION_HOST_OPTIONS.map((item) => ({
+  value: item.id,
+  label: item.label,
+}));
+
+export const SOLAR_FOCUS_OPTIONS = [
+  ...FOCUS_TARGET_OPTIONS.map((item) => ({ value: item.id, label: item.label })),
+  { value: '-31', label: 'Voyager 1 (JPL Horizons)' },
+  { value: '-32', label: 'Voyager 2 (JPL Horizons)' },
+  { value: '-82', label: 'Cassini (1997–2017)' },
+  { value: '-98', label: 'New Horizons (JPL Horizons)' },
+  { value: '-96', label: 'Parker Solar Probe' },
 ];
 
 /** @type {Array<{ label: string, className: string, action: string, attrs?: Record<string, string> }>} */

@@ -12,6 +12,13 @@ import {
   serializeStationConfig,
   solveStationPhysics,
 } from '../physics/stationPhysics.js';
+import {
+  datetimeInputValueToJd,
+  formatJdUtcLabel,
+  jdToDatetimeInputValue,
+  julianNow,
+} from '../physics/julianDate.js';
+import { autocompleteSmallBodies, lookupSmallBody } from '../jpl/sbdbClient.js';
 import { createStationViewport } from '../station/stationViewport.js';
 import {
   AXIS_DIMENSION_FIELDS,
@@ -22,11 +29,17 @@ import {
   DETAIL_LEVELS,
   DIMENSION_FIELDS,
   DOCK_ACTIONS,
+  EPHEMERIS_MODES,
+  EPOCH_PRESETS,
   FRAMING_MODES,
   GRAVITY_UNITS,
+  HOST_BODY_OPTIONS,
+  SBDB_QUICK_PRESETS,
   SHAPE_OPTIONS,
   SIZE_UNITS,
+  SOLAR_FOCUS_OPTIONS,
   STRUCTURE_FIELDS,
+  TIME_WARP_OPTIONS,
 } from '../ui/controlsSchema.js';
 import { createElement } from '../ui/domBuilder.js';
 import { createTelemetryView } from '../ui/telemetryView.js';
@@ -112,6 +125,9 @@ export function initStationApp() {
   const framingModeControl = /** @type {SegmentedControlElement} */ (
     document.querySelector('[data-control="framing-mode"]')
   );
+  const ephemerisModeControl = /** @type {SegmentedControlElement} */ (
+    document.querySelector('[data-control="ephemeris-mode"]')
+  );
 
   const shapeSelect = /** @type {HTMLSelectElement} */ (
     document.querySelector('[data-control="shape"]')
@@ -121,6 +137,24 @@ export function initStationApp() {
   );
   const bayShapeSelect = /** @type {HTMLSelectElement} */ (
     document.querySelector('[data-control="bay-shape"]')
+  );
+  const hostBodySelect = /** @type {HTMLSelectElement} */ (
+    document.querySelector('[data-control="host-body"]')
+  );
+  const focusTargetSelect = /** @type {HTMLSelectElement} */ (
+    document.querySelector('[data-control="focus-target"]')
+  );
+  const utcClockInput = /** @type {HTMLInputElement} */ (
+    document.querySelector('[data-control="utc-clock"]')
+  );
+  const jdReadout = /** @type {HTMLElement} */ (
+    document.querySelector('[data-el="jd-readout"]')
+  );
+  const epochPresetsHost = /** @type {HTMLElement} */ (
+    document.querySelector('[data-mount="epoch-presets"]')
+  );
+  const timeWarpSelect = /** @type {HTMLSelectElement} */ (
+    document.querySelector('[data-control="time-warp"]')
   );
   const modularCheckbox = /** @type {HTMLInputElement} */ (
     document.querySelector('[data-control="modular"]')
@@ -137,6 +171,18 @@ export function initStationApp() {
   const orbitalMotionCheckbox = /** @type {HTMLInputElement} */ (
     document.querySelector('[data-control="orbital-motion"]')
   );
+  const showOrbitsCheckbox = /** @type {HTMLInputElement} */ (
+    document.querySelector('[data-control="show-orbits"]')
+  );
+  const showMoonsCheckbox = /** @type {HTMLInputElement} */ (
+    document.querySelector('[data-control="show-moons"]')
+  );
+  const showSpacecraftCheckbox = /** @type {HTMLInputElement} */ (
+    document.querySelector('[data-control="show-spacecraft"]')
+  );
+  const manualComicWrap = /** @type {HTMLElement} */ (
+    document.querySelector('[data-el="manual-comic-wrap"]')
+  );
   const oberonMapInput = /** @type {HTMLInputElement} */ (
     document.querySelector('[data-control="oberon-map-input"]')
   );
@@ -145,6 +191,30 @@ export function initStationApp() {
   );
   const resetOberonMapBtn = /** @type {HTMLButtonElement} */ (
     document.querySelector('[data-action="reset-oberon-map"]')
+  );
+  const sbdbQueryInput = /** @type {HTMLInputElement} */ (
+    document.querySelector('[data-control="sbdb-query"]')
+  );
+  const sbdbSuggestions = /** @type {HTMLDataListElement} */ (
+    document.querySelector('#sbdb-suggestions')
+  );
+  const sbdbAddBtn = /** @type {HTMLButtonElement} */ (
+    document.querySelector('[data-action="sbdb-add"]')
+  );
+  const sbdbMatchSelect = /** @type {HTMLSelectElement} */ (
+    document.querySelector('[data-control="sbdb-matches"]')
+  );
+  const sbdbPresetsHost = /** @type {HTMLElement} */ (
+    document.querySelector('[data-mount="sbdb-presets"]')
+  );
+  const smallBodiesHost = /** @type {HTMLElement} */ (
+    document.querySelector('[data-mount="small-bodies"]')
+  );
+  const smallBodyChipTemplate = /** @type {HTMLTemplateElement} */ (
+    document.querySelector('#small-body-chip-template')
+  );
+  const jplStatusEl = /** @type {HTMLElement} */ (
+    document.querySelector('[data-el="jpl-status"]')
   );
 
   const axisLengthInput = /** @type {RangeNumberInputElement} */ (
@@ -183,6 +253,7 @@ export function initStationApp() {
   bayTargetControl.setOptions(BAY_TARGETS, activeBayTarget);
   sizeUnitControl.setOptions(SIZE_UNITS, config.sizeUnit);
   gravityUnitControl.setOptions(GRAVITY_UNITS, config.gravityUnit);
+  ephemerisModeControl.setOptions(EPHEMERIS_MODES, config.orbital.ephemerisMode);
   framingModeControl.setOptions(FRAMING_MODES, config.orbital.framingMode);
 
   // 2. Render dock action buttons dynamically from DOCK_ACTIONS schema
@@ -199,10 +270,49 @@ export function initStationApp() {
     actionsHost.appendChild(btn);
   }
 
-  // 3. Populate cross-section shape <select> options from SHAPE_OPTIONS
+  for (const preset of EPOCH_PRESETS) {
+    epochPresetsHost.appendChild(
+      createElement('button', {
+        className: 'btn-outline btn-compact',
+        textContent: preset.label,
+        attrs: { type: 'button' },
+        dataset: { epochPreset: preset.id },
+      })
+    );
+  }
+
+  for (const item of SBDB_QUICK_PRESETS) {
+    sbdbPresetsHost.appendChild(
+      createElement('button', {
+        className: 'btn-outline btn-compact',
+        textContent: item.label,
+        attrs: { type: 'button' },
+        dataset: { sbdbPreset: item.query },
+      })
+    );
+  }
+
+  // 3. Populate <select> options from declarative schemas
   populateSelectOptions(shapeSelect, SHAPE_OPTIONS);
   populateSelectOptions(axisShapeSelect, SHAPE_OPTIONS);
   populateSelectOptions(bayShapeSelect, SHAPE_OPTIONS);
+  populateSelectOptions(hostBodySelect, HOST_BODY_OPTIONS);
+  populateSelectOptions(timeWarpSelect, TIME_WARP_OPTIONS);
+
+  function rebuildFocusOptions() {
+    focusTargetSelect.textContent = '';
+    populateSelectOptions(focusTargetSelect, SOLAR_FOCUS_OPTIONS);
+    for (const sb of config.orbital.smallBodies) {
+      focusTargetSelect.appendChild(
+        createElement('option', {
+          textContent: `SBDB: ${sb.name}`,
+          attrs: { value: sb.id },
+        })
+      );
+    }
+    focusTargetSelect.value = config.orbital.focusTarget;
+  }
+  rebuildFocusOptions();
 
   // 4. Generate ring, central axis, and docking bay <range-number-input> fields from schemas
   /** @type {Record<string, { el: RangeNumberInputElement, shape?: string }>} */
@@ -304,7 +414,67 @@ export function initStationApp() {
     onAngleSample: (deg) => {
       document.body.dataset.stationAngle = String(deg);
     },
+    onJulianTick: (jd) => {
+      config = {
+        ...config,
+        orbital: { ...config.orbital, simulationJd: jd },
+      };
+      jdReadout.textContent = formatJdUtcLabel(jd);
+      document.body.dataset.simulationJd = jd.toFixed(2);
+      if (document.activeElement !== utcClockInput) {
+        utcClockInput.value = jdToDatetimeInputValue(jd);
+      }
+    },
   });
+
+  function renderSmallBodyChips() {
+    smallBodiesHost.textContent = '';
+    for (const sb of config.orbital.smallBodies) {
+      const frag = /** @type {DocumentFragment} */ (
+        smallBodyChipTemplate.content.cloneNode(true)
+      );
+      const swatch = /** @type {HTMLElement} */ (frag.querySelector('[data-slot="swatch"]'));
+      const focusBtn = /** @type {HTMLButtonElement} */ (
+        frag.querySelector('[data-slot="focus"]')
+      );
+      const removeBtn = /** @type {HTMLButtonElement} */ (
+        frag.querySelector('[data-slot="remove"]')
+      );
+
+      swatch.style.backgroundColor = sb.color;
+      focusBtn.textContent = sb.name;
+      focusBtn.setAttribute('aria-label', `Focus Solar System camera on ${sb.name}`);
+      focusBtn.addEventListener('click', () => {
+        config = sanitizeConfig({
+          ...config,
+          cameraPreset: 'solar-system',
+          orbital: {
+            ...config.orbital,
+            ephemerisMode: 'jpl-live',
+            focusTarget: sb.id,
+            showOrbitLines: true,
+          },
+        });
+        syncUI();
+        viewport.updateStation(config, physics, false);
+        viewport.setCameraPreset('solar-system');
+      });
+
+      removeBtn.setAttribute('aria-label', `Remove ${sb.name}`);
+      removeBtn.addEventListener('click', () => {
+        const remaining = config.orbital.smallBodies.filter((item) => item.id !== sb.id);
+        const nextFocus =
+          config.orbital.focusTarget === sb.id ? 'station' : config.orbital.focusTarget;
+        patchOrbital({
+          smallBodies: remaining,
+          focusTarget: nextFocus,
+        });
+        jplStatusEl.textContent = `Removed ${sb.name}`;
+      });
+
+      smallBodiesHost.appendChild(frag);
+    }
+  }
 
   function syncUI() {
     telemetry.update(physics);
@@ -317,6 +487,11 @@ export function initStationApp() {
     document.body.dataset.maxCrew = String(physics.maxSustainableCrew);
     document.body.dataset.cameraPreset = config.cameraPreset;
     document.body.dataset.framingMode = config.orbital.framingMode;
+    document.body.dataset.ephemerisMode = config.orbital.ephemerisMode;
+    document.body.dataset.hostBody = config.orbital.hostBodyId;
+    document.body.dataset.focusTarget = config.orbital.focusTarget;
+    document.body.dataset.simulationJd = config.orbital.simulationJd.toFixed(2);
+    document.body.dataset.smallBodiesCount = String(config.orbital.smallBodies.length);
     document.body.dataset.showUranus = String(config.orbital.showUranus);
     document.body.dataset.orbitalPhase = String(Math.round(config.orbital.orbitalPhaseDeg));
     document.body.dataset.sunAngle = String(Math.round(config.orbital.sunAngleDeg));
@@ -327,6 +502,7 @@ export function initStationApp() {
     bayTargetControl.setValue(activeBayTarget);
     sizeUnitControl.setValue(config.sizeUnit);
     gravityUnitControl.setValue(config.gravityUnit);
+    ephemerisModeControl.setValue(config.orbital.ephemerisMode);
     framingModeControl.setValue(config.orbital.framingMode);
 
     const wireBtn = actionButtons.wireframe;
@@ -338,14 +514,33 @@ export function initStationApp() {
     shapeSelect.value = config.crossSectionShape;
     axisShapeSelect.value = config.centralAxis.shape;
     bayShapeSelect.value = activeBay.shape;
+    hostBodySelect.value = config.orbital.hostBodyId;
+    rebuildFocusOptions();
+    timeWarpSelect.value = String(config.orbital.timeWarpDaysPerSec);
+    if (document.activeElement !== utcClockInput) {
+      utcClockInput.value = jdToDatetimeInputValue(config.orbital.simulationJd);
+    }
+    jdReadout.textContent = formatJdUtcLabel(config.orbital.simulationJd);
+
     modularCheckbox.checked = config.modular;
     bayDorsalCheckbox.checked = config.dockingBays.dorsal.enabled;
     bayVentralCheckbox.checked = config.dockingBays.ventral.enabled;
     showUranusCheckbox.checked = config.orbital.showUranus;
     orbitalMotionCheckbox.checked = config.orbital.orbitalMotion;
+    showOrbitsCheckbox.checked = config.orbital.showOrbitLines;
+    showMoonsCheckbox.checked = config.orbital.showAllMoons;
+    showSpacecraftCheckbox.checked = config.orbital.showSpacecraft;
+
+    const liveSolarOverridesManual =
+      config.cameraPreset === 'solar-system' ||
+      config.orbital.ephemerisMode === 'jpl-live' ||
+      config.orbital.hostBodyId !== '704';
+    manualComicWrap.classList.toggle('is-manual-dimmed', liveSolarOverridesManual);
 
     orbitalPhaseInput.configure({ value: Math.round(config.orbital.orbitalPhaseDeg) });
     sunAngleInput.configure({ value: Math.round(config.orbital.sunAngleDeg) });
+
+    renderSmallBodyChips();
 
     bayDimsWrap.classList.toggle('is-inactive', !activeBay.enabled);
 
@@ -537,20 +732,26 @@ export function initStationApp() {
     const preset = /** @type {StationConfig['cameraPreset']} */ (
       /** @type {CustomEvent} */ (e).detail
     );
-    // Ensure Uranus is visible when explicitly framing Uranus View
     if (preset === 'uranus' && !config.orbital.showUranus) {
       config = sanitizeConfig({
         ...config,
         cameraPreset: preset,
         orbital: { ...config.orbital, showUranus: true },
       });
-      syncUI();
-      viewport.updateStation(config, physics, false);
     } else {
       config = sanitizeConfig({ ...config, cameraPreset: preset });
-      syncUI();
     }
+    syncUI();
+    viewport.updateStation(config, physics, false);
     viewport.setCameraPreset(preset);
+  });
+
+  ephemerisModeControl.addEventListener('selection-change', (e) => {
+    patchOrbital({
+      ephemerisMode: /** @type {StationConfig['orbital']['ephemerisMode']} */ (
+        /** @type {CustomEvent} */ (e).detail
+      ),
+    });
   });
 
   framingModeControl.addEventListener('selection-change', (e) => {
@@ -559,6 +760,73 @@ export function initStationApp() {
         /** @type {CustomEvent} */ (e).detail
       ),
     });
+  });
+
+  hostBodySelect.addEventListener('change', () => {
+    patchOrbital({ hostBodyId: hostBodySelect.value });
+  });
+
+  focusTargetSelect.addEventListener('change', () => {
+    const nextFocus = focusTargetSelect.value;
+    config = sanitizeConfig({
+      ...config,
+      cameraPreset: 'solar-system',
+      orbital: {
+        ...config.orbital,
+        ephemerisMode: 'jpl-live',
+        focusTarget: nextFocus,
+      },
+    });
+    syncUI();
+    viewport.updateStation(config, physics, false);
+    viewport.setCameraPreset('solar-system');
+  });
+
+  utcClockInput.addEventListener('change', () => {
+    const jd = datetimeInputValueToJd(utcClockInput.value);
+    if (jd !== null) {
+      patchOrbital({
+        ephemerisMode: 'jpl-live',
+        simulationJd: jd,
+      });
+    }
+  });
+
+  timeWarpSelect.addEventListener('change', () => {
+    patchOrbital({ timeWarpDaysPerSec: Number(timeWarpSelect.value) });
+  });
+
+  epochPresetsHost.addEventListener('click', (e) => {
+    const btn = /** @type {HTMLElement | null} */ (e.target)?.closest('[data-epoch-preset]');
+    const presetId = btn?.getAttribute('data-epoch-preset');
+    if (!presetId) return;
+    const match = EPOCH_PRESETS.find((p) => p.id === presetId);
+    if (!match) return;
+    const nextJd = match.jd ?? julianNow();
+    const autoFocus =
+      presetId === 'voyager2-uranus'
+        ? '-32'
+        : presetId === 'cassini-saturn'
+          ? '-82'
+          : presetId === 'newhorizons-pluto'
+            ? '-98'
+            : config.orbital.focusTarget;
+    config = sanitizeConfig({
+      ...config,
+      orbital: {
+        ...config.orbital,
+        ephemerisMode: 'jpl-live',
+        simulationJd: nextJd,
+        focusTarget: autoFocus,
+        timeWarpDaysPerSec: presetId === 'now' ? config.orbital.timeWarpDaysPerSec : 0,
+      },
+    });
+    syncUI();
+    viewport.updateStation(config, physics, false);
+    if (config.cameraPreset === 'solar-system') {
+      viewport.setCameraPreset('solar-system');
+    }
+    jplStatusEl.textContent = `Epoch set: ${formatJdUtcLabel(nextJd)}`;
   });
 
   detailLevelControl.addEventListener('selection-change', (e) => {
@@ -592,6 +860,132 @@ export function initStationApp() {
 
   orbitalMotionCheckbox.addEventListener('change', () => {
     patchOrbital({ orbitalMotion: orbitalMotionCheckbox.checked });
+  });
+
+  showOrbitsCheckbox.addEventListener('change', () => {
+    patchOrbital({ showOrbitLines: showOrbitsCheckbox.checked });
+  });
+
+  showMoonsCheckbox.addEventListener('change', () => {
+    patchOrbital({ showAllMoons: showMoonsCheckbox.checked });
+  });
+
+  showSpacecraftCheckbox.addEventListener('change', () => {
+    patchOrbital({ showSpacecraft: showSpacecraftCheckbox.checked });
+  });
+
+  // Live JPL SBDB search, autocomplete, and HTTP 300 disambiguation
+  let suggestTimer = 0;
+
+  async function runSbdbLookup(rawQuery) {
+    const query = rawQuery.trim();
+    if (!query) return;
+    sbdbAddBtn.disabled = true;
+    sbdbMatchSelect.classList.add('is-hidden');
+    jplStatusEl.textContent = `Querying JPL SBDB for "${query}"...`;
+    try {
+      const res = await lookupSmallBody(query);
+      if (res.status === 'found') {
+        const exists = config.orbital.smallBodies.some((item) => item.id === res.body.id);
+        const nextList = exists
+          ? config.orbital.smallBodies
+          : [...config.orbital.smallBodies, res.body];
+        config = sanitizeConfig({
+          ...config,
+          cameraPreset: 'solar-system',
+          orbital: {
+            ...config.orbital,
+            ephemerisMode: 'jpl-live',
+            showOrbitLines: true,
+            smallBodies: nextList,
+          },
+        });
+        syncUI();
+        viewport.updateStation(config, physics, false);
+        viewport.setCameraPreset('solar-system');
+        const eccStr = Number.isFinite(res.body.elements?.eccentricity)
+          ? res.body.elements.eccentricity.toFixed(3)
+          : '—';
+        const qAu = res.body.elements?.periapsisDistance;
+        const qStr = Number.isFinite(qAu) ? `${qAu.toFixed(2)} AU` : 'orbit';
+        jplStatusEl.textContent = `${exists ? 'Already loaded' : 'Added'} ${res.body.fullname} (e=${eccStr}, q=${qStr})`;
+      } else if (res.status === 'ambiguous' && res.candidates) {
+        sbdbMatchSelect.textContent = '';
+        sbdbMatchSelect.appendChild(
+          createElement('option', {
+            textContent: `Select from ${res.candidates.length} JPL matches...`,
+            attrs: { value: '' },
+          })
+        );
+        for (const m of res.candidates) {
+          sbdbMatchSelect.appendChild(
+            createElement('option', {
+              textContent: m.name,
+              attrs: { value: m.pdes || m.name },
+            })
+          );
+        }
+        sbdbMatchSelect.classList.remove('is-hidden');
+        jplStatusEl.textContent = `${res.candidates.length} JPL matches found — pick one above.`;
+      } else {
+        jplStatusEl.textContent = res.message || `No JPL SBDB match for "${query}"`;
+      }
+    } catch (err) {
+      jplStatusEl.textContent =
+        err instanceof Error ? err.message : 'JPL SBDB lookup failed';
+    } finally {
+      sbdbAddBtn.disabled = false;
+    }
+  }
+
+  sbdbQueryInput.addEventListener('input', () => {
+    clearTimeout(suggestTimer);
+    const q = sbdbQueryInput.value.trim();
+    if (q.length < 3) {
+      sbdbSuggestions.textContent = '';
+      return;
+    }
+    suggestTimer = window.setTimeout(async () => {
+      try {
+        const items = await autocompleteSmallBodies(q);
+        sbdbSuggestions.textContent = '';
+        for (const item of items) {
+          sbdbSuggestions.appendChild(
+            createElement('option', {
+              textContent: item.name,
+              attrs: { value: item.pdes || item.name },
+            })
+          );
+        }
+      } catch {
+        // Ignore transient typing cancellation/network errors
+      }
+    }, 260);
+  });
+
+  sbdbQueryInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runSbdbLookup(sbdbQueryInput.value);
+    }
+  });
+
+  sbdbAddBtn.addEventListener('click', () => {
+    runSbdbLookup(sbdbQueryInput.value);
+  });
+
+  sbdbMatchSelect.addEventListener('change', () => {
+    if (!sbdbMatchSelect.value) return;
+    sbdbQueryInput.value = sbdbMatchSelect.value;
+    runSbdbLookup(sbdbMatchSelect.value);
+  });
+
+  sbdbPresetsHost.addEventListener('click', (e) => {
+    const btn = /** @type {HTMLElement | null} */ (e.target)?.closest('[data-sbdb-preset]');
+    const q = btn?.getAttribute('data-sbdb-preset');
+    if (!q) return;
+    sbdbQueryInput.value = q;
+    runSbdbLookup(q);
   });
 
   loadOberonMapBtn.addEventListener('click', () => {
@@ -753,6 +1147,7 @@ export function initStationApp() {
   return {
     dispose() {
       clearTimeout(copyTimer);
+      clearTimeout(suggestTimer);
       viewport.dispose();
     },
   };

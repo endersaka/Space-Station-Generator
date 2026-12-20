@@ -166,10 +166,17 @@
               </fieldset>
 
               <fieldset class="orbital-fieldset">
-                <legend>Oberon &amp; Uranus Orbit</legend>
+                <legend>Solar System &amp; Orbital Ephemeris</legend>
 
                 <div class="orbital-grid">
                   <div class="orbital-stack">
+                    <div class="control-row">
+                      <label>Ephemeris Mode</label>
+                      <segmented-control
+                        aria-label="Ephemeris calculation mode"
+                        data-control="ephemeris-mode"
+                      ></segmented-control>
+                    </div>
                     <div class="control-row">
                       <label>Framing Mode</label>
                       <segmented-control
@@ -177,10 +184,37 @@
                         data-control="framing-mode"
                       ></segmented-control>
                     </div>
+                    <div class="control-row">
+                      <label for="host-body-select">Station Host</label>
+                      <select id="host-body-select" data-control="host-body"></select>
+                    </div>
+                    <div class="control-row">
+                      <label for="focus-target-select">Solar Focus</label>
+                      <select id="focus-target-select" data-control="focus-target"></select>
+                    </div>
+                  </div>
+
+                  <div class="orbital-stack">
+                    <div class="control-row">
+                      <label for="utc-clock-input">UTC Ephemeris</label>
+                      <input
+                        id="utc-clock-input"
+                        type="datetime-local"
+                        data-control="utc-clock"
+                      />
+                    </div>
+                    <div class="epoch-preset-row">
+                      <output class="jd-readout" data-el="jd-readout"></output>
+                      <div class="epoch-buttons" data-mount="epoch-presets"></div>
+                    </div>
+                    <div class="control-row">
+                      <label for="time-warp-select">Time Warp</label>
+                      <select id="time-warp-select" data-control="time-warp"></select>
+                    </div>
                     <div class="checkbox-pair">
                       <div class="checkbox-row">
                         <input id="show-uranus-toggle" type="checkbox" data-control="show-uranus" />
-                        <label for="show-uranus-toggle">Show Uranus</label>
+                        <label for="show-uranus-toggle">Show Parent</label>
                       </div>
                       <div class="checkbox-row">
                         <input
@@ -188,16 +222,30 @@
                           type="checkbox"
                           data-control="orbital-motion"
                         />
-                        <label for="orbital-motion-toggle">Orbital Motion</label>
+                        <label for="orbital-motion-toggle">Motion</label>
+                      </div>
+                      <div class="checkbox-row">
+                        <input id="show-orbits-toggle" type="checkbox" data-control="show-orbits" />
+                        <label for="show-orbits-toggle">Orbits</label>
+                      </div>
+                      <div class="checkbox-row">
+                        <input id="show-moons-toggle" type="checkbox" data-control="show-moons" />
+                        <label for="show-moons-toggle">Moons</label>
+                      </div>
+                      <div class="checkbox-row">
+                        <input
+                          id="show-spacecraft-toggle"
+                          type="checkbox"
+                          data-control="show-spacecraft"
+                        />
+                        <label for="show-spacecraft-toggle">Spacecraft</label>
                       </div>
                     </div>
                   </div>
 
-                  <range-number-input data-field="orbitalPhaseDeg"></range-number-input>
-
-                  <range-number-input data-field="sunAngleDeg"></range-number-input>
-
-                  <div class="orbital-stack">
+                  <div class="orbital-stack" data-el="manual-comic-wrap">
+                    <range-number-input data-field="orbitalPhaseDeg"></range-number-input>
+                    <range-number-input data-field="sunAngleDeg"></range-number-input>
                     <div class="orbital-map-actions">
                       <input
                         id="oberon-map-input"
@@ -217,9 +265,34 @@
                         Reset Map
                       </button>
                     </div>
-                    <div class="hint-line">
-                      Oberon R = 761.4 km · 13.46 d sync · Uranus 583,500 km, 97.8° tilt
+                  </div>
+
+                  <div class="orbital-stack">
+                    <label for="sbdb-query-input">Live JPL SBDB Asteroid / Comet Lookup</label>
+                    <div class="sbdb-search-row">
+                      <input
+                        id="sbdb-query-input"
+                        type="search"
+                        list="sbdb-suggestions"
+                        placeholder="e.g. 1P/Halley, 433 Eros, 2I"
+                        data-control="sbdb-query"
+                      />
+                      <datalist id="sbdb-suggestions"></datalist>
+                      <button type="button" class="btn-outline" data-action="sbdb-add">
+                        Add Object
+                      </button>
                     </div>
+                    <select
+                      id="sbdb-match-select"
+                      class="is-hidden"
+                      aria-label="Select matching JPL small body"
+                      data-control="sbdb-matches"
+                    ></select>
+                    <div class="sbdb-preset-row" data-mount="sbdb-presets"></div>
+                    <div class="small-body-list" data-mount="small-bodies"></div>
+                    <output class="hint-line" data-el="jpl-status">
+                      VSOP87 · 68 moons · JPL SBDB &amp; Horizons trajectories ready
+                    </output>
                   </div>
                 </div>
               </fieldset>
@@ -253,6 +326,14 @@
       <div class="slider-row">
         <input type="range" data-slot="range" />
         <input type="number" data-slot="number" />
+      </div>
+    </template>
+
+    <template id="small-body-chip-template">
+      <div class="small-body-chip">
+        <span class="small-body-swatch" data-slot="swatch" aria-hidden="true"></span>
+        <button type="button" class="small-body-focus-btn" data-slot="focus"></button>
+        <button type="button" class="small-body-remove-btn" data-slot="remove">×</button>
       </div>
     </template>
 

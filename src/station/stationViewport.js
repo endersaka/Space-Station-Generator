@@ -15,7 +15,10 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createStationTextureSet } from './proceduralTextures.js';
 import { buildStationAssembly } from './stationBuilder.js';
 import { createOberonOrbitalSystem } from './planetaryBackdrop.js';
+import { createSolarSystemBackdrop } from './solarSystemBackdrop.js';
 import { computeSolarDirection } from '../physics/orbitalEnvironment.js';
+import { computeSolarSystemSnapshot } from '../physics/solarSystemState.js';
+import { getBundledSpacecraftTracks } from '../jpl/horizonsClient.js';
 
 /** @typedef {import('../types/stationTypes.js').StationConfig} StationConfig */
 /** @typedef {import('../types/stationTypes.js').PhysicsResult} PhysicsResult */
@@ -156,8 +159,8 @@ function createStarfield(sprite) {
     const colors = new Float32Array(layer.count * 3);
 
     for (let i = 0; i < layer.count; i++) {
-      // Push stars cleanly behind Oberon & True-Scale Uranus (max orbital distance ~16,000)
-      const r = 19500 + rand() * 8500;
+      // Push stars cleanly beyond 40+ AU True-Scale outer planets (max ~45,000 scene units)
+      const r = 82000 + rand() * 38000;
       const theta = rand() * Math.PI * 2;
       const phi = Math.acos(2 * rand() - 1);
 
@@ -472,14 +475,48 @@ function createLensReflectionPass() {
  * @param {ReturnType<import('../physics/orbitalEnvironment.js').computeOrbitalPose>} orbitalPose
  * @param {THREE.Vector3} outPos
  * @param {THREE.Vector3} outTarget
+ * @param {FramingMode} [framingMode='dramatic']
+ * @param {THREE.Vector3 | null} [solarSystemTargetVec=null]
  */
-function computePresetPose(preset, sceneRadius, orbitalPose, outPos, outTarget) {
+function computePresetPose(
+  preset,
+  sceneRadius,
+  orbitalPose,
+  outPos,
+  outTarget,
+  framingMode = 'dramatic',
+  solarSystemTargetVec = null,
+  focusTarget = 'station'
+) {
   const r = Math.max(4.5, sceneRadius);
 
   if (preset === 'hub') {
     const hubDist = Math.max(7.2, r * 0.46);
     outPos.set(hubDist * 0.85, hubDist * 0.44, hubDist * 0.85);
     outTarget.set(0, -hubDist * 0.14, 0);
+    return;
+  }
+
+  if (preset === 'solar-system') {
+    outTarget.set(0, 0, 0);
+    if (solarSystemTargetVec) {
+      outTarget.copy(solarSystemTargetVec);
+    }
+    const isOverviewTarget = focusTarget === 'station' || focusTarget === '10';
+    const dist = isOverviewTarget
+      ? framingMode === 'true-scale'
+        ? 8800
+        : 1850
+      : framingMode === 'true-scale'
+        ? 55
+        : 175;
+    // Frame subjects in the upper viewport sky clear of the bottom dock
+    outTarget.y -= dist * (isOverviewTarget ? 0.2 : 0.24);
+    outPos.set(
+      outTarget.x + dist * 0.72,
+      outTarget.y + dist * 0.84,
+      outTarget.z + dist * 0.85
+    );
     return;
   }
 
@@ -552,7 +589,11 @@ function computePresetPose(preset, sceneRadius, orbitalPose, outPos, outTarget) 
  * @param {HTMLElement} container
  * @param {StationConfig} initialConfig
  * @param {PhysicsResult} initialPhysics
- * @param {{ onContextLost?: () => void, onAngleSample?: (deg: number) => void }} [hooks]
+ * @param {{
+ *   onContextLost?: () => void,
+ *   onAngleSample?: (deg: number) => void,
+ *   onJulianTick?: (jd: number) => void
+ * }} [hooks]
  */
 export function createStationViewport(container, initialConfig, initialPhysics, hooks = {}) {
   const isSoftwareGl = detectSoftwareWebGL();
@@ -561,9 +602,9 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x04060b);
-  scene.fog = new THREE.FogExp2(0x04060b, 0.00045);
+  scene.fog = new THREE.FogExp2(0x04060b, 0.000018);
 
-  const camera = new THREE.PerspectiveCamera(45, width / height, 0.2, 40000);
+  const camera = new THREE.PerspectiveCamera(45, width / height, 0.2, 180000);
 
   const renderer = new THREE.WebGLRenderer({
     antialias: !isSoftwareGl,
@@ -686,17 +727,78 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
   );
   scene.add(orbitalSystem.group);
 
+  const solarSystemView = createSolarSystemBackdrop(
+    maxAnisotropy,
+    initialConfig.detailLevel
+  );
+  scene.add(solarSystemView.group);
+
+  let spacecraftTracks = getBundledSpacecraftTracks();
+  let liveSimulationJd = initialConfig.orbital.simulationJd;
+  let lastSnapshot = computeSolarSystemSnapshot({
+    jd: liveSimulationJd,
+    framingMode: initialConfig.orbital.framingMode,
+    hostBodyId: initialConfig.orbital.hostBodyId,
+    focusTarget: initialConfig.orbital.focusTarget,
+    showUranus: initialConfig.orbital.showUranus,
+    showAllMoons: initialConfig.orbital.showAllMoons,
+    smallBodies: initialConfig.orbital.smallBodies,
+    spacecraftTracks,
+  });
+
+  const _focusScenePos = new THREE.Vector3();
+
   /**
-   * Sync directional sun, bounce fill, and rim lighting to current orbital configuration.
+   * Sync directional sun, bounce fill, and local/Solar-System backdrops.
    * @param {StationConfig} cfg
    * @param {number} sceneRadius
    */
   function syncOrbitalLights(cfg, sceneRadius) {
-    solarDirection.set(...computeSolarDirection(cfg.orbital.sunAngleDeg));
+    const isSolarView = cfg.cameraPreset === 'solar-system';
+    const useLiveSolar =
+      isSolarView ||
+      cfg.orbital.ephemerisMode === 'jpl-live' ||
+      cfg.orbital.hostBodyId !== '704';
+
+    lastSnapshot = computeSolarSystemSnapshot({
+      jd: liveSimulationJd,
+      framingMode: cfg.orbital.framingMode,
+      hostBodyId: cfg.orbital.hostBodyId,
+      focusTarget: cfg.orbital.focusTarget,
+      showUranus: cfg.orbital.showUranus,
+      showAllMoons: cfg.orbital.showAllMoons,
+      smallBodies: cfg.orbital.smallBodies,
+      spacecraftTracks,
+    });
+
+    if (useLiveSolar) {
+      solarDirection.set(
+        lastSnapshot.solarDir[0],
+        lastSnapshot.solarDir[1],
+        lastSnapshot.solarDir[2]
+      ).normalize();
+    } else {
+      solarDirection.set(...computeSolarDirection(cfg.orbital.sunAngleDeg));
+    }
+
     fitSolarShadowFrustum(sceneRadius);
     rimLight.position.set(-solarDirection.x * 65, 16, -solarDirection.z * 65);
 
-    const pose = orbitalSystem.setOrbitalState(cfg.orbital, solarDirection);
+    station.rootGroup.visible = !isSolarView;
+    orbitalDust.points.visible = !isSolarView && cfg.detailLevel !== 'low';
+    orbitalSystem.group.visible = !isSolarView;
+    solarSystemView.group.visible = isSolarView;
+    if (scene.fog && 'density' in scene.fog) {
+      scene.fog.density = isSolarView ? 0 : 0.000018;
+    }
+    controls.maxDistance = isSolarView ? 62000 : 320;
+    controls.minDistance = isSolarView ? 4 : 3.5;
+
+    const pose = orbitalSystem.setOrbitalState(cfg.orbital, solarDirection, lastSnapshot);
+    if (isSolarView) {
+      solarSystemView.sync(lastSnapshot, cfg.orbital, camera);
+    }
+
     planetBounceLight.position.set(
       pose.oberonDir[0] * 70,
       pose.oberonDir[1] * 70,
@@ -712,6 +814,7 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
    */
   function applyViewportDetailLevel(detailLevel) {
     orbitalSystem.setDetailLevel(detailLevel);
+    solarSystemView.setDetailLevel(detailLevel);
     starfield.setDetailLevel(detailLevel);
     orbitalDust.setDetailLevel(detailLevel);
     lensReflection.setDetailLevel(detailLevel);
@@ -739,12 +842,21 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
   syncOrbitalLights(currentConfig, station.sceneRadius);
 
   // Place camera on initial preset immediately
+  const initialTargetVec =
+    currentConfig.cameraPreset === 'solar-system' &&
+    currentConfig.orbital.focusTarget !== 'station' &&
+    solarSystemView.getTargetScenePosition(currentConfig.orbital.focusTarget, _focusScenePos)
+      ? _focusScenePos
+      : null;
   computePresetPose(
     currentConfig.cameraPreset,
     station.sceneRadius,
     orbitalSystem.getCurrentPose(),
     camera.position,
-    controls.target
+    controls.target,
+    currentConfig.orbital.framingMode,
+    initialTargetVec,
+    currentConfig.orbital.focusTarget
   );
   controls.update();
 
@@ -813,6 +925,8 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
     }
   }
 
+  let lastJdReportMs = 0;
+
   function tick() {
     if (disposed) return;
 
@@ -820,8 +934,38 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
     const dt = Math.min(0.1, Math.max(0.001, (nowMs - lastTimeMs) / 1000));
     lastTimeMs = nowMs;
 
+    const isSolarView = currentConfig.cameraPreset === 'solar-system';
+    const isLiveEphemeris =
+      isSolarView ||
+      currentConfig.orbital.ephemerisMode === 'jpl-live' ||
+      currentConfig.orbital.hostBodyId !== '704';
+
+    // Advance live Julian Day ephemeris clock when in Live Solar System mode with motion enabled
+    if (isLiveEphemeris && currentConfig.orbital.orbitalMotion && currentConfig.orbital.timeWarpDaysPerSec > 0) {
+      liveSimulationJd += dt * currentConfig.orbital.timeWarpDaysPerSec;
+      lastSnapshot = computeSolarSystemSnapshot({
+        jd: liveSimulationJd,
+        framingMode: currentConfig.orbital.framingMode,
+        hostBodyId: currentConfig.orbital.hostBodyId,
+        focusTarget: currentConfig.orbital.focusTarget,
+        showUranus: currentConfig.orbital.showUranus,
+        showAllMoons: currentConfig.orbital.showAllMoons,
+        smallBodies: currentConfig.orbital.smallBodies,
+        spacecraftTracks,
+      });
+      solarDirection.set(
+        lastSnapshot.solarDir[0],
+        lastSnapshot.solarDir[1],
+        lastSnapshot.solarDir[2]
+      ).normalize();
+      fitSolarShadowFrustum(station.sceneRadius);
+      if (hooks.onJulianTick && nowMs - lastJdReportMs > 220) {
+        lastJdReportMs = nowMs;
+        hooks.onJulianTick(liveSimulationJd);
+      }
+    }
+
     // Continuous angular rotation proportional to real angularVelocityRadS
-    // (visually boosted slightly by 1.35x so 1-2 RPM reads crisply in real time)
     const omega = currentPhysics.angularVelocityRadS * 1.35;
     currentRotationY = (currentRotationY + omega * dt) % (Math.PI * 2);
     station.rotatingGroup.rotation.y = currentRotationY;
@@ -832,19 +976,34 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
       hooks.onAngleSample(Math.round(THREE.MathUtils.radToDeg(currentRotationY)));
     }
 
-    // Subtle slow drift on background starfield, orbital micro-dust & synchronous Oberon/Uranus orbit
-    starfield.points.rotation.y += dt * 0.0014;
+    // Subtle slow drift on background starfield, orbital micro-dust & orbital systems
+    starfield.points.rotation.y += dt * 0.0006;
     orbitalDust.update(dt);
-    const livePose = orbitalSystem.update(dt, currentConfig.orbital, solarDirection);
+    const livePose = isSolarView
+      ? orbitalSystem.getCurrentPose()
+      : orbitalSystem.update(dt, currentConfig.orbital, solarDirection, lastSnapshot);
+
+    if (isSolarView) {
+      solarSystemView.sync(lastSnapshot, currentConfig.orbital, camera);
+    }
 
     // Smooth exponential-damped camera preset transition
     if (cameraTransitionActive) {
+      const targetVec =
+        isSolarView &&
+        currentConfig.orbital.focusTarget !== 'station' &&
+        solarSystemView.getTargetScenePosition(currentConfig.orbital.focusTarget, _focusScenePos)
+          ? _focusScenePos
+          : null;
       computePresetPose(
         activePreset,
         station.sceneRadius,
         livePose,
         _targetCamPos,
-        _targetLookAt
+        _targetLookAt,
+        currentConfig.orbital.framingMode,
+        targetVec,
+        currentConfig.orbital.focusTarget
       );
       const dampLambda = isSoftwareGl ? 14 : 6.5;
       const alpha = 1 - Math.exp(-dampLambda * dt);
@@ -891,9 +1050,15 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
       const prevOrbital = currentConfig.orbital;
       const detailChanged = nextConfig.detailLevel !== currentConfig.detailLevel;
       const phaseChanged = nextConfig.orbital.orbitalPhaseDeg !== prevOrbital.orbitalPhaseDeg;
+      const jdChanged = Math.abs(nextConfig.orbital.simulationJd - prevOrbital.simulationJd) > 1e-4;
+      const focusChanged = nextConfig.orbital.focusTarget !== prevOrbital.focusTarget;
 
       currentConfig = nextConfig;
       currentPhysics = nextPhysics;
+
+      if (jdChanged) {
+        liveSimulationJd = nextConfig.orbital.simulationJd;
+      }
 
       if (detailChanged) {
         applyViewportDetailLevel(currentConfig.detailLevel);
@@ -921,14 +1086,28 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
 
       syncOrbitalLights(currentConfig, station.sceneRadius);
 
-      // Re-aim Uranus/Oberon camera preset smoothly if user moves orbital phase while viewing it
       if (
-        phaseChanged &&
-        (activePreset === 'uranus' || activePreset === 'oberon')
+        focusChanged ||
+        (phaseChanged && (activePreset === 'uranus' || activePreset === 'oberon'))
       ) {
         cameraTransitionActive = true;
       }
 
+      renderFrame();
+    },
+
+    /**
+     * Replace or append live JPL Horizons spacecraft tracks and redraw immediately.
+     * @param {import('../physics/spacecraftTracks.js').SpacecraftTrack} track
+     */
+    upsertSpacecraftTrack(track) {
+      const idx = spacecraftTracks.findIndex((t) => t.id === track.id);
+      if (idx >= 0) {
+        spacecraftTracks[idx] = track;
+      } else {
+        spacecraftTracks.push(track);
+      }
+      syncOrbitalLights(currentConfig, station.sceneRadius);
       renderFrame();
     },
 
@@ -957,6 +1136,8 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
      */
     setCameraPreset(preset) {
       activePreset = preset;
+      currentConfig = { ...currentConfig, cameraPreset: preset };
+      syncOrbitalLights(currentConfig, station.sceneRadius);
       cameraTransitionActive = true;
     },
 
@@ -971,6 +1152,7 @@ export function createStationViewport(container, initialConfig, initialPhysics, 
       scene.remove(station.rootGroup);
       station.dispose();
       orbitalSystem.dispose();
+      solarSystemView.dispose();
       orbitalDust.dispose();
       starfield.dispose();
       textures.dispose();

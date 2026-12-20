@@ -4,6 +4,8 @@
  */
 
 import { ORBITAL_CONSTANTS, normalizeAngleDeg } from './orbitalEnvironment.js';
+import { julianNow } from './julianDate.js';
+import { SOLAR_SYSTEM_CATALOG } from './solarSystemState.js';
 
 /** @typedef {import('../types/stationTypes.js').StationConfig} StationConfig */
 /** @typedef {import('../types/stationTypes.js').PhysicsResult} PhysicsResult */
@@ -139,10 +141,19 @@ export function createDefaultConfig() {
     },
     orbital: {
       framingMode: 'dramatic',
+      ephemerisMode: 'manual',
+      hostBodyId: '704',
+      focusTarget: 'station',
+      simulationJd: julianNow(),
+      timeWarpDaysPerSec: 12,
       showUranus: true,
+      showOrbitLines: true,
+      showSpacecraft: true,
+      showAllMoons: true,
       orbitalMotion: true,
       orbitalPhaseDeg: 42,
       sunAngleDeg: 38,
+      smallBodies: [],
     },
     ringRadiusM: 225,
     targetGravityG: 1.0,
@@ -242,7 +253,29 @@ export function sanitizeConfig(config) {
         config?.orbital?.framingMode === 'true-scale'
           ? 'true-scale'
           : defaults.orbital.framingMode,
+      ephemerisMode:
+        config?.orbital?.ephemerisMode === 'jpl-live'
+          ? 'jpl-live'
+          : defaults.orbital.ephemerisMode,
+      hostBodyId:
+        typeof config?.orbital?.hostBodyId === 'string' &&
+        SOLAR_SYSTEM_CATALOG.byId.has(config.orbital.hostBodyId)
+          ? config.orbital.hostBodyId
+          : defaults.orbital.hostBodyId,
+      focusTarget:
+        typeof config?.orbital?.focusTarget === 'string' && config.orbital.focusTarget.trim()
+          ? config.orbital.focusTarget.trim()
+          : defaults.orbital.focusTarget,
+      simulationJd: Number.isFinite(Number(config?.orbital?.simulationJd))
+        ? clampNumber(Number(config.orbital.simulationJd), 2305447.5, 2600000.5)
+        : defaults.orbital.simulationJd,
+      timeWarpDaysPerSec: Number.isFinite(Number(config?.orbital?.timeWarpDaysPerSec))
+        ? clampNumber(Number(config.orbital.timeWarpDaysPerSec), 0, 3650)
+        : defaults.orbital.timeWarpDaysPerSec,
       showUranus: Boolean(config?.orbital?.showUranus ?? defaults.orbital.showUranus),
+      showOrbitLines: Boolean(config?.orbital?.showOrbitLines ?? defaults.orbital.showOrbitLines),
+      showSpacecraft: Boolean(config?.orbital?.showSpacecraft ?? defaults.orbital.showSpacecraft),
+      showAllMoons: Boolean(config?.orbital?.showAllMoons ?? defaults.orbital.showAllMoons),
       orbitalMotion: Boolean(config?.orbital?.orbitalMotion ?? defaults.orbital.orbitalMotion),
       orbitalPhaseDeg: normalizeAngleDeg(
         Number(config?.orbital?.orbitalPhaseDeg ?? defaults.orbital.orbitalPhaseDeg)
@@ -250,6 +283,9 @@ export function sanitizeConfig(config) {
       sunAngleDeg: normalizeAngleDeg(
         Number(config?.orbital?.sunAngleDeg ?? defaults.orbital.sunAngleDeg)
       ),
+      smallBodies: Array.isArray(config?.orbital?.smallBodies)
+        ? config.orbital.smallBodies.slice(0, 24)
+        : [],
     },
     ringRadiusM: clampNumber(
       Number(config?.ringRadiusM ?? defaults.ringRadiusM),
@@ -281,7 +317,8 @@ export function sanitizeConfig(config) {
       config?.cameraPreset === 'hub' ||
       config?.cameraPreset === 'ring' ||
       config?.cameraPreset === 'oberon' ||
-      config?.cameraPreset === 'uranus'
+      config?.cameraPreset === 'uranus' ||
+      config?.cameraPreset === 'solar-system'
         ? config.cameraPreset
         : 'overview',
     detailLevel:
@@ -612,6 +649,12 @@ export function serializeStationConfig(config, physics) {
       modularSegmentation: config.modular,
       detailLevel: config.detailLevel,
       orbitalEnvironment: {
+        ephemerisMode: config.orbital.ephemerisMode,
+        hostBodyId: config.orbital.hostBodyId,
+        hostBodyName:
+          SOLAR_SYSTEM_CATALOG.byId.get(config.orbital.hostBodyId)?.name || 'Oberon',
+        focusTarget: config.orbital.focusTarget,
+        simulationJd: Number(config.orbital.simulationJd.toFixed(4)),
         primaryBody: 'Oberon',
         oberonRadiusKm: ORBITAL_CONSTANTS.oberonRadiusKm,
         orbitalPeriodDays: ORBITAL_CONSTANTS.oberonOrbitalPeriodDays,
@@ -620,8 +663,11 @@ export function serializeStationConfig(config, physics) {
         uranusAxialTiltDeg: ORBITAL_CONSTANTS.uranusAxialTiltDeg,
         framingMode: config.orbital.framingMode,
         showUranus: config.orbital.showUranus,
+        showOrbitLines: config.orbital.showOrbitLines,
+        showSpacecraft: config.orbital.showSpacecraft,
         orbitalPhaseDeg: Number(config.orbital.orbitalPhaseDeg.toFixed(1)),
         sunAngleDeg: Number(config.orbital.sunAngleDeg.toFixed(1)),
+        smallBodiesCount: config.orbital.smallBodies.length,
       },
     },
     telemetry: {

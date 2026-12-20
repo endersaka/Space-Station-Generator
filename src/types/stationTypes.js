@@ -20,11 +20,15 @@
  */
 
 /**
- * @typedef {'overview' | 'hub' | 'ring' | 'oberon' | 'uranus'} CameraPreset
+ * @typedef {'overview' | 'hub' | 'ring' | 'oberon' | 'uranus' | 'solar-system'} CameraPreset
  */
 
 /**
  * @typedef {'dramatic' | 'true-scale'} FramingMode
+ */
+
+/**
+ * @typedef {'manual' | 'jpl-live'} EphemerisMode
  */
 
 /**
@@ -36,12 +40,35 @@
  */
 
 /**
+ * @typedef {Object} SmallBodyEntry
+ * @property {string} id
+ * @property {string} name
+ * @property {string} fullname
+ * @property {string} spkid
+ * @property {string} [orbitClass]
+ * @property {boolean} isHyperbolic
+ * @property {boolean} isParabolic
+ * @property {number} radiusKm
+ * @property {string} color
+ * @property {import('../physics/keplerSolver.js').OrbitalElements} elements
+ */
+
+/**
  * @typedef {Object} OrbitalConfig
- * @property {FramingMode} framingMode - Dramatic comic framing vs astronomically accurate angular scale.
- * @property {boolean} showUranus - Whether Uranus and its ring plane are visible in the wider orbital view.
- * @property {boolean} orbitalMotion - Whether slow synchronous orbital progression is active.
- * @property {number} orbitalPhaseDeg - Synchronous orbital phase angle around Uranus in degrees [0, 360].
- * @property {number} sunAngleDeg - Solar illumination azimuth angle in degrees [0, 360].
+ * @property {FramingMode} framingMode - Dramatic comic / orrery framing vs astronomically accurate angular scale.
+ * @property {EphemerisMode} ephemerisMode - Manual comic pose vs live JPL VSOP87 + Kepler + Horizons Julian clock.
+ * @property {string} hostBodyId - Search/SPK ID of the Solar System body orbited by the habitat station (default '704' Oberon).
+ * @property {string} focusTarget - Active floating-origin focus target ('station', 'sun', or any body/spacecraft ID).
+ * @property {number} simulationJd - Active ephemeris Julian Day when ephemerisMode === 'jpl-live'.
+ * @property {number} timeWarpDaysPerSec - Simulation time progression rate in Julian days per real second.
+ * @property {boolean} showUranus - Whether Uranus/parent planet and rings are visible in orbital view.
+ * @property {boolean} showOrbitLines - Whether ecliptic orbit curves are rendered.
+ * @property {boolean} showSpacecraft - Whether NASA JPL Horizons spacecraft trajectories are rendered.
+ * @property {boolean} showAllMoons - Whether all 68 Solar System planetary moons are rendered.
+ * @property {boolean} orbitalMotion - Whether orbital progression is active.
+ * @property {number} orbitalPhaseDeg - Manual synchronous orbital phase angle around Uranus in degrees [0, 360].
+ * @property {number} sunAngleDeg - Manual solar illumination azimuth angle in degrees [0, 360].
+ * @property {SmallBodyEntry[]} smallBodies - Live-loaded JPL SBDB asteroids and comets in the simulation.
  */
 
 /**
@@ -80,7 +107,7 @@
  * @property {CrossSectionDimensions} dimensions - Ring cross-section dimensions in meters.
  * @property {CentralAxisConfig} centralAxis - Central hub axial extrusion configuration.
  * @property {DockingBaysConfig} dockingBays - Optional axial end docking bays configuration.
- * @property {OrbitalConfig} orbital - Oberon & Uranus orbital environment configuration.
+ * @property {OrbitalConfig} orbital - Full Solar System & host orbital environment configuration.
  * @property {number} ringRadiusM - Primary ring centerline radius in meters.
  * @property {number} targetGravityG - Desired artificial gravity in Earth g units.
  * @property {SizeDisplayUnit} sizeUnit - Whether UI presents ring/circle size as radius or diameter.

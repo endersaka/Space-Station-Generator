@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "find src -name '*.js' -exec node --check {} +",
-    "test": "node --test src/physics/stationPhysics.test.js"
+    "test": "node --test src/physics/*.test.js src/jpl/*.test.js"
   },
   "dependencies": {
     "three": "^0.187.0",

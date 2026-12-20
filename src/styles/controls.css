@@ -64,13 +64,13 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px 14px;
+  gap: 6px 10px;
 }
 
 .dock-detail-group {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .dock-inline-label {
@@ -84,7 +84,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 segmented-control {
@@ -106,7 +106,7 @@ segmented-control button {
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  padding: 6px 11px;
+  padding: 5px 8px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
@@ -322,6 +322,93 @@ range-number-input {
   display: flex;
   flex-direction: column;
   gap: 7px;
+  min-width: 0;
+}
+
+.orbital-stack .control-row select,
+.orbital-stack input[type='datetime-local'],
+.orbital-stack input[type='search'] {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--text-primary);
+  background: var(--surface-input);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
+  min-width: 0;
+}
+
+.orbital-stack .control-row select {
+  max-width: 190px;
+  width: 100%;
+}
+
+.orbital-stack input[type='datetime-local'] {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color-scheme: dark;
+}
+
+.epoch-preset-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.jd-readout {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent-cyan);
+}
+
+.epoch-buttons,
+.sbdb-preset-row,
+.small-body-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.btn-compact {
+  padding: 3px 7px !important;
+  font-size: 11px !important;
+}
+
+.sbdb-search-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.small-body-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface-input);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 2px 4px 2px 6px;
+}
+
+.small-body-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.small-body-focus-btn,
+.small-body-remove-btn {
+  padding: 2px 4px !important;
+  font-size: 11px !important;
+  border: none !important;
+}
+
+.is-manual-dimmed {
+  opacity: 0.48;
+  transition: opacity 150ms ease;
 }
 
 .orbital-map-actions {
@@ -357,5 +444,11 @@ range-number-input {
 @media (max-width: 720px) {
   .orbital-grid {
     grid-template-columns: 1fr;
+  }
+
+  .dock-header-left,
+  segmented-control[data-control='camera-preset'] {
+    max-width: 100%;
+    flex-wrap: wrap;
   }
 }
