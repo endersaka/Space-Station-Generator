@@ -1,4 +1,4 @@
-[![ko-fi](https://ko-fi.com)](https://ko-fi.com/endersaka)
+[![Support this project on Ko-fi](https://img.shields.io/badge/Ko--fi-F16061?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/endersaka)
 
 # Space Station Generator
 
